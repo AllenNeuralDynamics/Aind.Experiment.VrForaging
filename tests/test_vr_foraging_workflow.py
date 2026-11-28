@@ -18,8 +18,7 @@ from aind_behavior_services.session import Session
 from clabe.workflow import GoBack, RunStatus, Workflow
 from clabe.workflow.events import PromptOpened
 
-from experiments import fip
-from experiments import open_ephys as ephys
+from experiments import fip, open_ephys
 from experiments import vr_foraging as vr
 from experiments.vr_foraging_helpers import add_scientific_contact_or_warn, disable_sniff_detector_without_thermistor
 
@@ -32,7 +31,7 @@ TRANSFER = "Would you like to transfer data?"
 NO_UPLOAD = {CONFIRM: True, QC: False, TRANSFER: False}
 
 FIP_STEPS = {"fip_rig", "fip_mapper"}
-EPHYS_STEPS = {"open_ephys", "remote", "open_ephys_session_directory", "open_ephys_mapper"}
+EPHYS_STEPS = {"open_ephys_rig", "open_ephys_app", "remote", "open_ephys_session_directory", "open_ephys_mapper"}
 
 
 class FakeApp:
@@ -92,9 +91,11 @@ class Harness:
         self.trainer_state = SimpleNamespace(
             curriculum=SimpleNamespace(name="vr-curriculum"), stage=SimpleNamespace(name="stage-1")
         )
+        self.open_ephys_rig = SimpleNamespace(
+            rig_name="EPHYS-RIG", computer_name="EPHYS-PC", data_directory=Path("D:/data")
+        )
         self.open_ephys_app = SimpleNamespace(
-            rig=SimpleNamespace(computer_name="EPHYS-PC", data_directory=Path("D:/data")),
-            gui_session_directory=tmp_path / "ephys" / "test-mouse",
+            rig=self.open_ephys_rig, gui_session_directory=tmp_path / "ephys" / "test-mouse"
         )
         self.smartsheet = FakeSmartsheet()
         self.remote: Any = None  # Open Ephys on this computer
@@ -116,7 +117,7 @@ class Harness:
         monkeypatch.setattr(vr, "get_session_duration", lambda directory, start: self.session_duration)
 
         @contextlib.asynccontextmanager
-        async def recording(open_ephys: Any, remote: Any) -> AsyncIterator[None]:
+        async def recording(app: Any, remote: Any) -> AsyncIterator[None]:
             self.log.append(f"open ephys starts recording (remote={remote is not None})")
             try:
                 yield
@@ -125,10 +126,10 @@ class Harness:
 
         monkeypatch.setattr(vr, "behavior_app", behavior_app)
         monkeypatch.setattr(fip, "fip_app", fip_app)
-        monkeypatch.setattr(ephys, "recording", recording)
+        monkeypatch.setattr(open_ephys, "recording", recording)
         monkeypatch.setattr(vr, "run_vr_foraging_mappers", lambda *args: self.log.append("vr mappers"))
         monkeypatch.setattr(fip, "run_mapper", lambda launcher: self.log.append("fip mapper"))
-        monkeypatch.setattr(ephys, "run_mapper", lambda path: self.log.append(f"open ephys mapper on {path}"))
+        monkeypatch.setattr(open_ephys, "run_mapper", lambda path: self.log.append(f"open ephys mapper on {path}"))
         monkeypatch.setattr(vr, "run_data_qc", lambda launcher: self.log.append("vr qc"))
         monkeypatch.setattr(fip, "run_data_qc", lambda launcher: self.log.append("fip qc"))
         monkeypatch.setattr(vr, "run_data_transfer", lambda *args, **kwargs: self.transfers.append(kwargs))
@@ -152,7 +153,8 @@ class Harness:
             .replace("store", lambda: FakeStore(self.rig, self.trainer_state))
             .replace("task", lambda: "task-logic")
             .replace("fip_rig", lambda: "fip-rig")
-            .replace("open_ephys", lambda: self.open_ephys_app)
+            .replace("open_ephys_rig", lambda: self.open_ephys_rig)
+            .replace("open_ephys_app", lambda: self.open_ephys_app)
             .replace("remote", lambda: self.remote)
             .replace("preflight", lambda: None)
             .replace("register", lambda: None)
@@ -196,7 +198,7 @@ def test_behavior_only_session_never_touches_fip_or_open_ephys(harness: Harness)
     run, _ = harness.run(vr.vr_foraging)
 
     # A skipped step's output is None, which is what `acquire` checks to leave FIP and Open Ephys out.
-    assert run.output("fip_rig") is None and run.output("open_ephys") is None
+    assert run.output("fip_rig") is None and run.output("open_ephys_app") is None
     assert not any("fip" in entry or "open ephys" in entry for entry in harness.log)
     assert harness.launcher.session_directories == []
 
@@ -234,6 +236,19 @@ def test_ephys_session_on_another_computer_registers_there(harness: Harness):
     assert run.output("open_ephys_session_directory") == Path(r"\\EPHYS-PC\D$\data\test-mouse")
     assert harness.launcher.session_directories == []  # the remote registration owns that folder
     assert "open ephys starts recording (remote=True)" in harness.log
+
+
+@pytest.mark.parametrize(("remote", "validates"), [(None, True), ("the Open Ephys computer", False)])
+def test_open_ephys_files_are_only_looked_for_on_the_computer_that_runs_it(
+    monkeypatch: pytest.MonkeyPatch, remote: Any, validates: bool
+):
+    built: dict[str, Any] = {}
+    monkeypatch.setattr(vr, "AindBehaviorServicesOpenEphysApp", lambda *args, **kwargs: built.update(kwargs))
+
+    vr.open_ephys_app(Session(subject="test-mouse"), open_ephys_rig="rig", remote=remote)
+
+    # On another computer, `remote` checked that its checkout (GUI and signal chain included) matches this one.
+    assert built["skip_validation"] is not validates
 
 
 # What the operator is asked ---------------------------------------------------------------------------------------

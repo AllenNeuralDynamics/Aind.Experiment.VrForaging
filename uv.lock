@@ -185,8 +185,8 @@ dev = [
 
 [[package]]
 name = "aind-clabe"
-version = "0.18.0rc8+g18eb8c00cd87377c4b2dcc444c4d92776b821233"
-source = { url = "https://github.com/AllenNeuralDynamics/clabe/releases/download/builds/aind_clabe-0.18.0rc8%2Bg18eb8c00cd87377c4b2dcc444c4d92776b821233-py3-none-any.whl" }
+version = "0.18.0rc9"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aind-behavior-services" },
     { name = "gitpython" },
@@ -198,8 +198,9 @@ dependencies = [
     { name = "requests" },
     { name = "rich" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/2a/fa/74cee39d20ea270ac08739c2389ab39f2dffc77b0168458792c07c686e15/aind_clabe-0.18.0rc9.tar.gz", hash = "sha256:37f16d62bbe94ea34b55c224b84e89c9025d4c051acc424d900483302064991a", size = 3485936, upload-time = "2026-11-28T17:44:58.793Z" }
 wheels = [
-    { url = "https://github.com/AllenNeuralDynamics/clabe/releases/download/builds/aind_clabe-0.18.0rc8%2Bg18eb8c00cd87377c4b2dcc444c4d92776b821233-py3-none-any.whl", hash = "sha256:630741c973f83b94ec5f393f0eeee1a094325b5bc14fed30c6903c18e2173472" },
+    { url = "https://files.pythonhosted.org/packages/06/d2/d61fdd69f36359ea2b521157e1c1ce806771bb8674c91d56353954e320f6/aind_clabe-0.18.0rc9-py3-none-any.whl", hash = "sha256:53241018002332c5cb97ad4e42bc25f0ea094bc0f90da3bd88e8527906f9de92", size = 3584603, upload-time = "2026-11-28T17:44:57.202Z" },
 ]
 
 [package.optional-dependencies]
@@ -226,39 +227,6 @@ otel = [
     { name = "opentelemetry-sdk" },
     { name = "pyyaml" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "aind-behavior-services", specifier = ">=0.13.0" },
-    { name = "aind-data-schema", marker = "extra == 'aind-services'", specifier = ">=2" },
-    { name = "aind-data-transfer-service", marker = "extra == 'aind-services'", specifier = ">=2.2.0" },
-    { name = "aind-watchdog-service", marker = "extra == 'aind-services'", specifier = ">=0.1.10" },
-    { name = "asyncssh", marker = "extra == 'ssh'", specifier = ">=2.17" },
-    { name = "confierge", marker = "extra == 'aind-services'", specifier = ">=0.1.4" },
-    { name = "fastapi", marker = "extra == 'frontend'", specifier = ">=0.115" },
-    { name = "gitpython" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "markdown-it-py", specifier = ">=2" },
-    { name = "mcp", marker = "extra == 'agents'", specifier = ">=2.3" },
-    { name = "msal", marker = "sys_platform == 'win32' and extra == 'aind-services'" },
-    { name = "opentelemetry-api", specifier = ">=1.24" },
-    { name = "opentelemetry-exporter-otlp-proto-grpc", marker = "extra == 'otel'" },
-    { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'" },
-    { name = "opentelemetry-sdk", marker = "extra == 'otel'" },
-    { name = "pydantic", specifier = ">=2.11" },
-    { name = "pydantic-settings" },
-    { name = "pykeepass", marker = "extra == 'aind-services'" },
-    { name = "pywinpty", marker = "sys_platform == 'win32' and extra == 'frontend'", specifier = ">=2.0" },
-    { name = "pyyaml", marker = "extra == 'aind-services'" },
-    { name = "pyyaml", marker = "extra == 'otel'" },
-    { name = "requests" },
-    { name = "requests", marker = "extra == 'aind-services'" },
-    { name = "rich" },
-    { name = "textual", marker = "extra == 'frontend'", specifier = ">=8.2.7" },
-    { name = "textual-fspicker", marker = "extra == 'frontend'", specifier = ">=1.0.1" },
-    { name = "uvicorn", marker = "extra == 'frontend'", specifier = ">=0.30" },
-]
-provides-extras = ["agents", "aind-services", "frontend", "otel", "ssh"]
 
 [[package]]
 name = "aind-data-access-api"
@@ -352,7 +320,7 @@ requires-dist = [
     { name = "aind-behavior-vr-foraging", extras = ["data"], editable = "Aind.Behavior.VrForaging/src/packages/aind_behavior_vr_foraging" },
     { name = "aind-behavior-vr-foraging-curricula", editable = "Aind.Behavior.VrForaging/src/packages/aind_behavior_vr_foraging_curricula" },
     { name = "aind-behavior-vr-foraging-data-mappers", editable = "Aind.Behavior.VrForaging/src/packages/aind_behavior_vr_foraging_data_mappers" },
-    { name = "aind-clabe", extras = ["aind-services", "otel", "frontend"], url = "https://github.com/AllenNeuralDynamics/clabe/releases/download/builds/aind_clabe-0.18.0rc8%2Bg18eb8c00cd87377c4b2dcc444c4d92776b821233-py3-none-any.whl" },
+    { name = "aind-clabe", extras = ["aind-services", "otel", "frontend"], specifier = ">=0.18.0rc9" },
     { name = "aind-data-access-api", specifier = ">=1.10.0" },
     { name = "aind-physiology-fip", extras = ["data"], editable = "Aind.Physiology.Fip/src/packages/aind_physiology_fip" },
     { name = "aind-physiology-fip-data-mappers", editable = "Aind.Physiology.Fip/src/packages/aind_physiology_fip_data_mappers" },

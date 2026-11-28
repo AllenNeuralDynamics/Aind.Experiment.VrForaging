@@ -33,6 +33,7 @@ def test_descriptions_are_distinct():
         # acquire becomes irreversible partway through, once its apps start (``irreversible()``), not on entry.
         (main.vr_foraging, ["register"]),
         (main.vr_foraging_fip, ["register"]),
+        (main.vr_foraging_ephys, ["register"]),
         (main.fip, ["register", "acquire"]),
         (main.calibrate_olfactometer, ["register", "calibrate", "session_end_time"]),
     ],

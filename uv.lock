@@ -384,7 +384,7 @@ requires-dist = [
 
 [[package]]
 name = "aind-physiology-openephys"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "Aind.Physiology.OpenEphys/src/packages/aind_physiology_openephys" }
 dependencies = [
     { name = "aind-behavior-services" },
@@ -395,7 +395,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aind-behavior-services", specifier = ">=0.13.9" },
-    { name = "aind-clabe", specifier = ">=0.15.1" },
+    { name = "aind-clabe", specifier = ">=0.18.0rc9" },
     { name = "pydantic" },
 ]
 
@@ -424,7 +424,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aind-behavior-services", specifier = ">=0.13.9" },
-    { name = "aind-clabe", specifier = ">=0.15.2" },
+    { name = "aind-clabe", specifier = ">=0.18.0rc9" },
     { name = "aind-data-schema", specifier = ">=2.9.2" },
     { name = "aind-data-schema-models" },
     { name = "aind-physiology-openephys", editable = "Aind.Physiology.OpenEphys/src/packages/aind_physiology_openephys" },

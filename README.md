@@ -58,7 +58,7 @@ amount of glue code:
   `Workflow` runner, stores (rig/task/trainer-state selection), data-transfer services, curriculum
   runner, Smartsheet schedule lookups for scientific contacts and transfer metadata, and the generic CLI used to
   run `main.py`. The workflows need clabe 0.18.2 or later.
-- **`experiments/_compat.py`** — aliases the clabe module the pinned submodules still import by its old name
+- **`experiments/_compat.py`** — aliases the clabe module the VrForaging and FIP submodules still import by its old name
   (`clabe.data_mapper.aind_data_schema`). Remove it once the submodules are updated.
 - **`pyproject.toml`** / **`uv.lock`** define the single Python environment (managed by
   [`uv`](https://docs.astral.sh/uv/)) that all of the above run in. `[tool.ruff]` excludes the

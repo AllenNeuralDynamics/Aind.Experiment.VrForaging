@@ -16,8 +16,7 @@ from aind_behavior_services.session import Session
 from clabe import steps
 from clabe.workflow import RunStatus
 
-from experiments import fip
-from experiments import open_ephys as ephys
+from experiments import fip, open_ephys
 from experiments import recover_session as recover
 from experiments import vr_foraging as vr
 
@@ -101,12 +100,12 @@ class Harness:
             return self.open_ephys_directory
 
         monkeypatch.setattr(recover, "curriculum", curriculum)
-        monkeypatch.setattr(ephys, "find_session_directory", find_session_directory)
+        monkeypatch.setattr(open_ephys, "find_session_directory", find_session_directory)
         monkeypatch.setattr(
             vr, "run_vr_foraging_mappers", lambda launcher, outcome, end: self.log.append(f"vr mappers {outcome} {end}")
         )
         monkeypatch.setattr(fip, "run_mapper", lambda launcher: self.log.append("fip mapper"))
-        monkeypatch.setattr(ephys, "run_mapper", lambda path: self.log.append(f"open ephys mapper on {path}"))
+        monkeypatch.setattr(open_ephys, "run_mapper", lambda path: self.log.append(f"open ephys mapper on {path}"))
         monkeypatch.setattr(vr, "run_data_transfer", lambda *args, **kwargs: self.log.append("transfer"))
 
     def run(self, answers: dict[str, Any]):

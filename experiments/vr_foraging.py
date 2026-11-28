@@ -186,7 +186,9 @@ def positioned_rig(rig: AindVrForagingRig, manipulator: ByAnimalManipulatorModif
 # Acquisition ------------------------------------------------------------------------------------------------------
 
 
-@vr_foraging.step(cancellable=True, on_failure=OnFailure.RETRY | OnFailure.ABORT)
+# A barrier: once the session is recorded, going back must not record it again (into the same session folder).
+# A failed acquisition can still be retried; it has not completed.
+@vr_foraging.step(barrier=True, cancellable=True, on_failure=OnFailure.RETRY | OnFailure.ABORT)
 async def acquire(
     launcher: Launcher,
     session: Session,
@@ -201,7 +203,8 @@ async def acquire(
     return await concurrently(**{name: app.run_async for name, app in apps.items()})
 
 
-@vr_foraging.step
+# A barrier too: going back to it would take the end time again, later than the session ended.
+@vr_foraging.step(barrier=True)
 def session_end_time() -> datetime.datetime:
     return utcnow()
 

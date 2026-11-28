@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from aind_behavior_services.session import Session
-from clabe.workflow import RunStatus, Workflow
+from clabe.workflow import GoBack, RunStatus, Workflow
 from clabe.workflow.events import PromptOpened
 
 from experiments import fip
@@ -284,6 +284,40 @@ def test_retrying_the_whole_acquisition_restarts_every_app(harness: Harness):
 
     assert run.status is RunStatus.COMPLETED
     assert harness.log.count("behavior runs") == 2 and harness.log.count("fip runs") == 2
+
+
+# Barriers: once recorded, a session is never recorded again --------------------------------------------------------
+
+
+def _go_back_once(target: str, log: list[str]) -> Callable[[], None]:
+    """A curriculum step that asks to go back to ``target`` the first time it runs."""
+    calls = {"n": 0}
+
+    def curriculum() -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise GoBack(target)
+        log.append("curriculum")
+
+    return curriculum
+
+
+@pytest.mark.parametrize("target", ["manipulator", "positioned_rig", "acquire", "session_end_time"])
+def test_going_back_across_the_acquisition_is_refused(harness: Harness, target: str):
+    workflow = harness.build(vr.vr_foraging).replace("curriculum", _go_back_once(target, harness.log))
+
+    run, _ = execute(workflow, {**NO_UPLOAD, "curriculum.failed": "retry"}, launcher=harness.launcher)
+
+    assert run.status is RunStatus.COMPLETED
+    assert harness.log.count("behavior runs") == 1  # the session was not recorded again
+    failure = next(
+        e for e in run.events.since(0) if isinstance(e, PromptOpened) and e.spec.get("field") == "curriculum.failed"
+    )
+    assert "a barrier has been passed" in failure.spec["label"]
+    # Going back is still offered, but only to a step after the barrier.
+    assert [o["label"] for o in failure.spec["options"] if o["value"] == "back"] == [
+        "Go back to Save manipulator position"
+    ]
 
 
 @pytest.mark.xfail(

@@ -27,6 +27,21 @@ def test_descriptions_are_distinct():
     assert len(set(descriptions)) == len(descriptions)
 
 
+@pytest.mark.parametrize(
+    ("workflow", "barriers"),
+    [
+        (main.vr_foraging, ["register", "acquire", "session_end_time"]),
+        (main.vr_foraging_fip, ["register", "acquire", "session_end_time"]),
+        (main.fip, ["register", "acquire"]),
+        (main.calibrate_olfactometer, ["register", "calibrate", "session_end_time"]),
+    ],
+    ids=lambda value: value.name if isinstance(value, Workflow) else None,
+)
+def test_what_records_data_is_a_barrier(workflow: Workflow, barriers: list[str]):
+    # Once it has recorded, going back must not record (nor take the end time) again; see the workflow tests.
+    assert [step.name for step in workflow.steps if step.barrier] == barriers
+
+
 class QcHarness:
     def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, qc_fails: bool = False) -> None:
         self.launcher = SimpleNamespace(session_directory=tmp_path)

@@ -26,7 +26,7 @@ from clabe.workflow import GoBack, OnFailure, Workflow, concurrently
 from pydantic import BaseModel
 
 from . import fip
-from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, run_data_transfer
+from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, get_session_duration, run_data_transfer
 from .curriculum_helpers import prepare_past_metrics
 from .vr_foraging_helpers import (
     ByAnimalManipulatorModifier,
@@ -45,6 +45,9 @@ _BONSAI_WORKFLOW = Path(r"./Aind.Behavior.VrForaging/src/main.bonsai")
 _BONSAI_EXECUTABLE = Path(r"./Aind.Behavior.VrForaging/.bonsai/bonsai.exe")
 # Shorter sessions are not submitted for upload, to keep sporadic sessions out of the data pipeline.
 _MIN_SESSION_DURATION = datetime.timedelta(minutes=5)
+# Shorter sessions ask before the curriculum runs: likely started by mistake, they must not move the animal on.
+_MIN_CURRICULUM_SESSION_DURATION = datetime.timedelta(minutes=10)
+SKIP_CURRICULUM, RUN_CURRICULUM = "skip", "run"
 
 
 class Modalities(BaseModel, frozen=True):
@@ -229,7 +232,43 @@ def write_past_metrics(session: Session, trainer_state: TrainerState, launcher: 
     )
 
 
-vr_foraging.step(steps.curriculum(before=write_past_metrics))
+def _minutes_and_seconds(duration: datetime.timedelta) -> str:
+    minutes, seconds = divmod(round(duration.total_seconds()), 60)
+    return f"{minutes} min {seconds} s"
+
+
+@vr_foraging.step(title="Short session check")
+def evaluate_curriculum(launcher: Launcher, session: Session) -> bool:
+    """Whether the curriculum runs: always for a session of 10 min or more. A shorter one (or one whose duration
+    cannot be read) was likely started by mistake, so the operator is asked, and skipping is the default."""
+    duration = get_session_duration(launcher.session_directory, session.date)
+    if duration is not None and duration >= _MIN_CURRICULUM_SESSION_DURATION:
+        return True
+    lasted = (
+        "Could not determine how long this session lasted"
+        if duration is None
+        else f"This session lasted {_minutes_and_seconds(duration)}, less than "
+        f"{_minutes_and_seconds(_MIN_CURRICULUM_SESSION_DURATION)}"
+    )
+    answer = ui.pick(
+        f"{lasted}. Are you sure you want to run the curriculum? It may move the animal to its next stage.",
+        [
+            ui.Choice(SKIP_CURRICULUM, "Skip the curriculum"),
+            ui.Choice(RUN_CURRICULUM, "Run the curriculum"),
+        ],
+        default=SKIP_CURRICULUM,
+        allow_none=False,
+        field="short_session",
+    )
+    return answer == RUN_CURRICULUM
+
+
+def runs_curriculum(evaluate_curriculum: bool) -> bool:
+    return evaluate_curriculum
+
+
+# Skipped, the curriculum's outcome is None: the mappers then record no curriculum suggestion.
+vr_foraging.step(steps.curriculum(before=write_past_metrics), when=runs_curriculum)
 
 
 vr_foraging.step(steps.waterlog(lambda launcher: calculate_consumed_water(launcher.session_directory)))

@@ -10,7 +10,6 @@ from aind_behavior_services.session import Session
 from clabe import ui
 from clabe.aind.smartsheet import SmartsheetScheduleClient
 from clabe.aind.watchdog import WatchdogDataTransferService, WatchdogSettings
-from clabe.data_transfer.robocopy import RobocopyService, RobocopySettings
 from clabe.launcher import Launcher
 from clabe.logging import otel
 from clabe.workflow import step_defaults
@@ -81,7 +80,7 @@ def _session_meets_min_duration(launcher: Launcher, session: Session, min_durati
         logger.warning("Session lasted %s, less than the minimum of %s.", duration, min_duration)
         ui.notify(
             f"Session lasted {duration}, less than the minimum of {min_duration}. "
-            "It will be copied to the network share but not submitted for upload.",
+            "It will stay on the rig and not be submitted for upload.",
             ui.MessageLevel.WARNING,
         )
         return False
@@ -97,10 +96,11 @@ def run_data_transfer(
 ) -> None:
     """Transfer session data, using Smartsheet metadata when a client is provided.
 
-    The sources are ``launcher.session_directories``, this computer's session folders.
+    The sources are ``launcher.session_directories``, this computer's session folders. The session is uploaded as
+    one watchdog manifest per upload group configured in clabe.yml.
 
-    With `min_session_duration`, sessions shorter than it (or of unknown duration, unless the operator
-    confirms) are still robocopied off the rig but no watchdog manifest is created, so they are not uploaded.
+    With `min_session_duration`, sessions shorter than it (or of unknown duration, unless the operator confirms)
+    get no manifest, so they stay on the rig and are not uploaded.
     """
     submit_for_upload = min_session_duration is None or _session_meets_min_duration(
         launcher, session, min_session_duration
@@ -127,21 +127,6 @@ def run_data_transfer(
         smartsheet_row = smartsheet_client.get_row(session.subject)
         if smartsheet_row is not None:
             transfer_service.add_data_description_tags(*smartsheet_row.tags)
-
-    # Immediate robocopy to move behavior data off the rig before triggering watchdog.
-    try:
-        RobocopyService(
-            source=launcher.session_directory,
-            settings=RobocopySettings(
-                delete_src=False,
-                destination=Path(watchdog_settings.destination) / launcher.session_directory.name,
-                exclude_dirs=["behavior-videos", "fib"],
-            ),
-        ).transfer()
-    except Exception as e:  # noqa: BLE001 -- transfer failures are reported and retried by the watchdog
-        logger.error("Initial data transfer failed: %s", e)
-        ui.notify(f"Initial data transfer failed: {e}", ui.MessageLevel.ERROR)
-        otel.record_exception(e)
 
     if not submit_for_upload:
         logger.warning("Session not submitted for upload; no watchdog manifest was created.")

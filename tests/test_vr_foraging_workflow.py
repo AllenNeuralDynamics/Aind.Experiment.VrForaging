@@ -103,6 +103,9 @@ class Harness:
             self.apps["fip"] = {"rig": rig, "session": session}
             return FakeApp("fip", self.log, lambda: self._crashes("fip"))
 
+        # How long the recorded session lasted, as read from Bonsai's events (None: they cannot be read).
+        self.session_duration: datetime.timedelta | None = datetime.timedelta(minutes=30)
+        monkeypatch.setattr(vr, "get_session_duration", lambda directory, start: self.session_duration)
         monkeypatch.setattr(vr, "behavior_app", behavior_app)
         monkeypatch.setattr(fip, "fip_app", fip_app)
         monkeypatch.setattr(vr, "run_vr_foraging_mappers", lambda *args: self.log.append("vr mappers"))
@@ -286,6 +289,51 @@ def test_retrying_the_whole_acquisition_restarts_every_app(harness: Harness):
     assert harness.log.count("behavior runs") == 2 and harness.log.count("fip runs") == 2
 
 
+# A short session asks before the curriculum ----------------------------------------------------------------------
+
+
+def _short_session_prompt(run) -> PromptOpened:
+    return next(
+        e for e in run.events.since(0) if isinstance(e, PromptOpened) and e.spec.get("field") == "short_session"
+    )
+
+
+def test_a_session_of_ten_minutes_or_more_runs_the_curriculum_without_asking(harness: Harness):
+    harness.session_duration = datetime.timedelta(minutes=10)
+
+    run, client = harness.run(vr.vr_foraging)
+
+    assert run.status is RunStatus.COMPLETED
+    assert "curriculum" in harness.log
+    assert not any("curriculum" in question.lower() for question in client.asked)
+
+
+@pytest.mark.parametrize("duration", [datetime.timedelta(minutes=9, seconds=59), None], ids=["short", "unknown"])
+def test_a_short_session_asks_and_skips_the_curriculum_by_default(harness: Harness, duration):
+    harness.session_duration = duration
+
+    run, _ = harness.run(vr.vr_foraging, {**NO_UPLOAD, "short_session": vr.SKIP_CURRICULUM})
+
+    prompt = _short_session_prompt(run)
+    assert prompt.spec["default"] == vr.SKIP_CURRICULUM
+    assert ("9 min 59 s" if duration else "Could not determine") in prompt.spec["label"]
+    assert run.status is RunStatus.COMPLETED
+    assert skipped_steps(run)["curriculum"] == "condition"
+    assert "curriculum" not in harness.log
+    # Everything else still runs: the mappers (with no curriculum suggestion), and the water log.
+    assert "vr mappers" in harness.log
+    assert "waterlog" in started_steps(run)
+
+
+def test_a_short_session_runs_the_curriculum_when_the_operator_confirms(harness: Harness):
+    harness.session_duration = datetime.timedelta(minutes=3)
+
+    run, _ = harness.run(vr.vr_foraging, {**NO_UPLOAD, "short_session": vr.RUN_CURRICULUM})
+
+    assert run.status is RunStatus.COMPLETED
+    assert "curriculum" in harness.log
+
+
 # Barriers: once recorded, a session is never recorded again --------------------------------------------------------
 
 
@@ -314,10 +362,8 @@ def test_going_back_across_the_acquisition_is_refused(harness: Harness, target: 
         e for e in run.events.since(0) if isinstance(e, PromptOpened) and e.spec.get("field") == "curriculum.failed"
     )
     assert "a barrier has been passed" in failure.spec["label"]
-    # Going back is still offered, but only to a step after the barrier.
-    assert [o["label"] for o in failure.spec["options"] if o["value"] == "back"] == [
-        "Go back to Save manipulator position"
-    ]
+    # Going back is still offered, but only to a step after the barrier (the one just before the curriculum).
+    assert [o["label"] for o in failure.spec["options"] if o["value"] == "back"] == ["Go back to Short session check"]
 
 
 @pytest.mark.xfail(

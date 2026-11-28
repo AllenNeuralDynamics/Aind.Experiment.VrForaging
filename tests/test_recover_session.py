@@ -91,6 +91,9 @@ class Harness:
             self.log.append("curriculum")
             return "curriculum-outcome"
 
+        # How long the recorded session lasted (None: unknown); read by the check shared with vr-foraging.
+        self.session_duration: datetime.timedelta | None = datetime.timedelta(minutes=30)
+        monkeypatch.setattr(vr, "get_session_duration", lambda directory, start: self.session_duration)
         monkeypatch.setattr(recover, "curriculum", curriculum)
         monkeypatch.setattr(
             vr, "run_vr_foraging_mappers", lambda launcher, outcome, end: self.log.append(f"vr mappers {outcome} {end}")
@@ -135,6 +138,37 @@ def test_reprocesses_the_session_from_its_folder(harness: Harness, session_direc
         f"vr mappers curriculum-outcome {end_time}",
         "fip mapper",
         "transfer",
+    ]
+
+
+REPROCESS_ANSWERS = {REPROCESS: True, END_TIME: "2026-11-25T12:30:00Z", QC: False, TRANSFER: False}
+
+
+def test_a_short_session_asks_before_the_curriculum_and_skips_it_by_default(harness: Harness, session_directory):
+    harness.session_duration = datetime.timedelta(minutes=4)
+
+    run, client = harness.run(
+        {CHOOSE_DIRECTORY: str(session_directory), **REPROCESS_ANSWERS, "short_session": vr.SKIP_CURRICULUM}
+    )
+
+    assert run.status is RunStatus.COMPLETED
+    # The same question as in vr-foraging, asked once the operator chose to reprocess, before the end time.
+    assert client.asked[2].startswith("This session lasted 4 min 0 s, less than 10 min 0 s.")
+    assert "curriculum" not in harness.log
+    assert harness.log[0].startswith("vr mappers None ")  # mapped, with no curriculum suggestion
+
+
+def test_a_short_session_runs_the_curriculum_when_the_operator_confirms(harness: Harness, session_directory):
+    harness.session_duration = None  # unknown: asked too
+
+    run, _ = harness.run(
+        {CHOOSE_DIRECTORY: str(session_directory), **REPROCESS_ANSWERS, "short_session": vr.RUN_CURRICULUM}
+    )
+
+    assert run.status is RunStatus.COMPLETED
+    assert harness.log[:2] == [
+        "curriculum",
+        f"vr mappers curriculum-outcome {datetime.datetime(2026, 11, 25, 12, 30, tzinfo=datetime.UTC)}",
     ]
 
 

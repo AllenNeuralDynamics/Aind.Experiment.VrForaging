@@ -93,8 +93,11 @@ async def reprocess(
     trainer_state: TrainerState,
 ) -> None:
     """Evaluates the curriculum on the session history the original run saw (uploading the suggestion if asked to),
-    then maps every modality's data."""
-    outcome = await curriculum(launcher=launcher, session=session, store=store, trainer_state=trainer_state)
+    then maps every modality's data. A short session asks first, as in ``vr-foraging``; skipped, the curriculum's
+    outcome is None and the mappers record no curriculum suggestion."""
+    outcome = None
+    if vr.evaluate_curriculum(launcher, session):
+        outcome = await curriculum(launcher=launcher, session=session, store=store, trainer_state=trainer_state)
     vr.mappers(launcher, outcome, ask_session_end_time())
     fip.run_mapper(launcher)
 

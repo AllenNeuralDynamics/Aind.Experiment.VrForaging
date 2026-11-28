@@ -1,10 +1,11 @@
-"""The VrForaging workflow, with FIP recording alongside when the session calls for it.
+"""The VrForaging workflow, with FIP and Open Ephys recording alongside when the session calls for them.
 
 One workflow covers every combination: the ``modalities`` step decides which physiology modalities record, and the
-steps of each modality only run when it is on (``when=``). ``vr-foraging-fip`` is the same workflow with that step
-fixed.
+steps of each modality only run when it is on (``when=``). ``vr-foraging-fip`` and ``vr-foraging-ephys`` are the same
+workflow with that step fixed.
 """
 
+import contextlib
 import datetime
 from pathlib import Path
 from typing import Any
@@ -16,16 +17,19 @@ from aind_behavior_vr_foraging.data_contract.utils import calculate_consumed_wat
 from aind_behavior_vr_foraging.rig import AindVrForagingRig
 from aind_behavior_vr_foraging.task_logic import AindVrForagingTaskLogic
 from aind_physiology_fip.rig import AindPhysioFipRig
+from aind_physiology_openephys.app import AindBehaviorServicesOpenEphysApp
 from clabe import checks, steps, ui
 from clabe.aind.dataverse import DataverseStore
 from clabe.aind.smartsheet import SmartsheetScheduleClient
 from clabe.apps import AindBehaviorServicesBonsaiApp, CommandResult, CurriculumOutcome
 from clabe.launcher import Launcher
+from clabe.remote import RemoteRepository
 from clabe.stores import CompositeStore, Kind, Store
 from clabe.workflow import GoBack, OnFailure, Workflow, concurrently, irreversible
 from pydantic import BaseModel
 
 from . import fip
+from . import open_ephys as ephys
 from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, get_session_duration, run_data_transfer
 from .curriculum_helpers import prepare_past_metrics
 from .vr_foraging_helpers import (
@@ -54,10 +58,15 @@ class Modalities(BaseModel, frozen=True):
     """The physiology modalities recording with the behavior."""
 
     fip: bool = False
+    ephys: bool = False
 
 
 def records_fip(modalities: Modalities) -> bool:
     return modalities.fip
+
+
+def records_ephys(modalities: Modalities) -> bool:
+    return modalities.ephys
 
 
 def behavior_store(session: Session) -> Store:
@@ -107,7 +116,7 @@ def session(subject: Session, smartsheet: SmartsheetScheduleClient) -> Session:
 
 @vr_foraging.step
 def modalities() -> Modalities:
-    """VrForaging alone. The variant at the end of this module fixes this step to add FIP."""
+    """VrForaging alone. The variants at the end of this module fix this step to add FIP or Open Ephys."""
     return Modalities()
 
 
@@ -145,18 +154,25 @@ def rig(store: Store, session: Session, smartsheet: SmartsheetScheduleClient) ->
 vr_foraging.step(fip.resolve_rig, name="fip_rig", title="FIP rig", when=records_fip)
 
 
+@vr_foraging.step(when=records_ephys)
+def open_ephys(session: Session) -> AindBehaviorServicesOpenEphysApp:
+    """Open Ephys, with a rig from its library. It records on the computer the rig names."""
+    return AindBehaviorServicesOpenEphysApp(ephys.resolve_rig(), session, executable=ephys.EXECUTABLE)
+
+
 # Review and preflight checks --------------------------------------------------------------------------------------
 
 
 @vr_foraging.step
 def confirm_session(session: Session, trainer_state: TrainerState, modalities: Modalities) -> None:
     """Shows who runs which animal, stage and modalities; "Go back" asks for the animal again."""
+    physiology = [name for name, on in (("FIP", modalities.fip), ("Open Ephys", modalities.ephys)) if on]
     summary = {
         "Mouse": session.subject,
         "Experimenter": ", ".join(session.experimenter) if session.experimenter else None,
         "Curriculum": trainer_state.curriculum.name if trainer_state.curriculum else None,
         "Stage": trainer_state.stage.name if trainer_state.stage else None,
-        "Physiology": "FIP" if modalities.fip else None,
+        "Physiology": ", ".join(physiology) or None,
     }
     confirmed = ui.table(
         ["Item", "Value"],
@@ -170,8 +186,28 @@ def confirm_session(session: Session, trainer_state: TrainerState, modalities: M
         raise GoBack("subject")
 
 
+# The Open Ephys computer's daemon: started if down, and its checkout checked against this one. None when it is this
+# computer.
+vr_foraging.step(
+    steps.remote(lambda open_ephys: open_ephys.rig.computer_name), title="Open Ephys computer", when=records_ephys
+)
+
+
 vr_foraging.step(steps.preflight(checks.free_space(2e11)))
 vr_foraging.step(steps.register())
+
+
+@vr_foraging.step(when=records_ephys)
+def open_ephys_session_directory(
+    launcher: Launcher, session: Session, open_ephys: AindBehaviorServicesOpenEphysApp, remote: RemoteRepository | None
+) -> Path:
+    """Where Open Ephys records the session, as this computer reaches it. The folder joins
+    ``launcher.session_directories``, so the data transfer includes it: registered on the Open Ephys computer, or
+    added on this one."""
+    if remote is None:
+        return launcher.add_session_directory(open_ephys.gui_session_directory)
+    remote.register_session(session, open_ephys.rig.data_directory)
+    return Path(remote.session_directory_unc)
 
 
 @vr_foraging.step(title="Manipulator position")
@@ -198,13 +234,17 @@ async def acquire(
     positioned_rig: AindVrForagingRig,
     task: AindVrForagingTaskLogic,
     fip_rig: AindPhysioFipRig | None,
+    open_ephys: AindBehaviorServicesOpenEphysApp | None,
+    remote: RemoteRepository | None,
 ) -> dict[str, Any]:
-    """Runs VrForaging, and FIP alongside when it records; if either fails, Retry or Abort."""
+    """Runs VrForaging, and FIP alongside when it records. Open Ephys, when it records, starts before them and stops
+    once they end; if it fails to start, the step fails and nothing runs. On failure, Retry or Abort."""
     apps = {"behavior": behavior_app(launcher, positioned_rig, session, task)}
     if fip_rig is not None:
         apps["fip"] = fip.fip_app(launcher, fip_rig, session)
     irreversible()
-    return await concurrently(**{name: app.run_async for name, app in apps.items()})
+    async with ephys.recording(open_ephys, remote) if open_ephys is not None else contextlib.nullcontext():
+        return await concurrently(**{name: app.run_async for name, app in apps.items()})
 
 
 # Also irreversible: going back to it would take the end time again, later than the session ended.
@@ -286,6 +326,11 @@ def fip_mapper(launcher: Launcher) -> None:
     fip.run_mapper(launcher)
 
 
+@vr_foraging.step(title="Open Ephys mapper", when=records_ephys)
+def open_ephys_mapper(open_ephys_session_directory: Path) -> None:
+    ephys.run_mapper(open_ephys_session_directory)
+
+
 @vr_foraging.step(title="Data QC", optional="Would you like to generate a qc report?", optional_default=False)
 def qc(launcher: Launcher) -> None:
     """Generates the VrForaging QC report, and FIP's when the session has FIP data."""
@@ -298,7 +343,7 @@ vr_foraging.step(copy_logs)
 
 @vr_foraging.step(optional="Would you like to transfer data?")
 def transfer(launcher: Launcher, session: Session, smartsheet: SmartsheetScheduleClient) -> None:
-    """Hands the session to the watchdog."""
+    """Hands the session to the watchdog: the folders of every computer it was recorded on."""
     run_data_transfer(launcher, session, smartsheet_client=smartsheet, min_session_duration=_MIN_SESSION_DURATION)
 
 
@@ -313,6 +358,16 @@ def with_fip() -> Modalities:
 vr_foraging_fip = vr_foraging.variant(
     "vr-foraging-fip", description="Launches VrForaging behavior and fiber photometry in the same session", order=1
 ).replace("modalities", with_fip)
+
+
+def with_ephys() -> Modalities:
+    """VrForaging and Open Ephys, here or on the computer its rig names."""
+    return Modalities(ephys=True)
+
+
+vr_foraging_ephys = vr_foraging.variant(
+    "vr-foraging-ephys", description="Launches VrForaging behavior and Open Ephys in the same session", order=7
+).replace("modalities", with_ephys)
 
 
 # Calibration: the rig alone, nothing recorded ---------------------------------------------------------------------

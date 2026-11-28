@@ -120,8 +120,7 @@ calibrate_olfactometer.step(copy_logs)
 
 @calibrate_olfactometer.step(optional="Would you like to transfer data?")
 def transfer(launcher: Launcher, session: Session) -> None:
-    """Hands the session to the watchdog, uploaded at once. Unlike VrForaging there is no robocopy first: a
-    calibration session is small enough for the watchdog to move."""
+    """Hands the session to the watchdog, uploaded at once (a calibration session is small)."""
     # Its own upload group: clabe.yml's settings are VrForaging's.
     group = UploadGroup(
         name="calibration",

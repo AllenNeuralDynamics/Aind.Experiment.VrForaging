@@ -12,8 +12,6 @@ dependencies = [
     "aind-physiology-fip[data]",
     "aind-physiology-fip-data-mappers",
     "aind-clabe[aind-services, otel, frontend]>=0.18.0rc9",
-    "aind-watchdog-service>=0.1.10.dev0",
-    "ruff",
     "aind-data-access-api>=1.10.0",
     "requests>=2.34.2",
     "confierge",
@@ -33,10 +31,6 @@ aind-physiology-fip-data-mappers = { path = "./Aind.Physiology.Fip/src/packages/
 # Required by aind-clabe[aind-services] but not published to PyPI; sources only apply to direct dependencies
 confierge = { git = "https://github.com/AllenNeuralDynamics/ficus.git", subdirectory = "packages/confierge", tag = "v0.3.0" }
 
-[tool.uv]
-# confierge (required by aind-clabe>=0.15) needs pydantic>=2.13.4, but aind-data-schema caps it at <2.12.
-override-dependencies = ["pydantic>=2.13.4"]
-
 [tool.ruff]
 line-length = 120
 target-version = "py313"
@@ -53,6 +47,7 @@ extend-select = ["I"]
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff",
 ]
 
 [tool.pytest.ini_options]

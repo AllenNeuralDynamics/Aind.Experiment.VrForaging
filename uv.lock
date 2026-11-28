@@ -299,6 +299,8 @@ dependencies = [
     { name = "aind-data-access-api" },
     { name = "aind-physiology-fip", extra = ["data"] },
     { name = "aind-physiology-fip-data-mappers" },
+    { name = "aind-physiology-openephys" },
+    { name = "aind-physiology-openephys-data-mappers" },
     { name = "confierge" },
     { name = "msal" },
     { name = "requests" },
@@ -320,6 +322,8 @@ requires-dist = [
     { name = "aind-data-access-api", specifier = ">=1.10.0" },
     { name = "aind-physiology-fip", extras = ["data"], editable = "Aind.Physiology.Fip/src/packages/aind_physiology_fip" },
     { name = "aind-physiology-fip-data-mappers", editable = "Aind.Physiology.Fip/src/packages/aind_physiology_fip_data_mappers" },
+    { name = "aind-physiology-openephys", editable = "Aind.Physiology.OpenEphys/src/packages/aind_physiology_openephys" },
+    { name = "aind-physiology-openephys-data-mappers", editable = "Aind.Physiology.OpenEphys/src/packages/aind_physiology_openephys_data_mappers" },
     { name = "confierge", git = "https://github.com/AllenNeuralDynamics/ficus.git?subdirectory=packages%2Fconfierge&tag=v0.3.0" },
     { name = "msal", specifier = ">=1.39.0" },
     { name = "requests", specifier = ">=2.34.2" },
@@ -376,6 +380,64 @@ requires-dist = [
     { name = "gitpython" },
     { name = "pandas" },
     { name = "pydantic-settings" },
+]
+
+[[package]]
+name = "aind-physiology-openephys"
+version = "0.1.1"
+source = { editable = "Aind.Physiology.OpenEphys/src/packages/aind_physiology_openephys" }
+dependencies = [
+    { name = "aind-behavior-services" },
+    { name = "aind-clabe" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aind-behavior-services", specifier = ">=0.13.9" },
+    { name = "aind-clabe", specifier = ">=0.15.1" },
+    { name = "pydantic" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "codespell" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
+
+[[package]]
+name = "aind-physiology-openephys-data-mappers"
+version = "0.1.0"
+source = { editable = "Aind.Physiology.OpenEphys/src/packages/aind_physiology_openephys_data_mappers" }
+dependencies = [
+    { name = "aind-behavior-services" },
+    { name = "aind-clabe" },
+    { name = "aind-data-schema" },
+    { name = "aind-data-schema-models" },
+    { name = "aind-physiology-openephys" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aind-behavior-services", specifier = ">=0.13.9" },
+    { name = "aind-clabe", specifier = ">=0.15.2" },
+    { name = "aind-data-schema", specifier = ">=2.9.2" },
+    { name = "aind-data-schema-models" },
+    { name = "aind-physiology-openephys", editable = "Aind.Physiology.OpenEphys/src/packages/aind_physiology_openephys" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "codespell" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
 ]
 
 [[package]]

@@ -15,6 +15,7 @@ from clabe.stores import Store
 from clabe.workflow import Abort, Workflow
 
 from . import fip
+from . import open_ephys as ephys
 from . import vr_foraging as vr
 from .common import EXIT_PROMPT_TIMEOUT_S, ask_session_end_time
 from .curriculum_helpers import prepare_past_metrics
@@ -62,6 +63,16 @@ recover_session.step(vr.smartsheet)
 recover_session.step(vr.store)
 
 
+@recover_session.step(name="open_ephys_session_directory")
+def recorded_open_ephys_session_directory(launcher: Launcher, session: Session) -> Path | None:
+    """The session's Open Ephys folder, maybe on another computer, added to ``launcher.session_directories``."""
+    path = ephys.find_session_directory(session)
+    if path is None:
+        return None
+    ui.notify(f"Recovering the Open Ephys session in {path}", ui.MessageLevel.INFO)
+    return launcher.add_session_directory(path)
+
+
 def keep_past_metrics(session: Session, trainer_state: TrainerState, launcher: Launcher) -> None:
     """The history the original run saw, so the curriculum evaluates what it evaluated. Never fails."""
     assert trainer_state.stage is not None
@@ -91,6 +102,7 @@ async def reprocess(
     store: Store,
     session: Session,
     trainer_state: TrainerState,
+    open_ephys_session_directory: Path | None,
 ) -> None:
     """Evaluates the curriculum on the session history the original run saw (uploading the suggestion if asked to),
     then maps every modality's data. A short session asks first, as in ``vr-foraging``; skipped, the curriculum's
@@ -100,6 +112,7 @@ async def reprocess(
         outcome = await curriculum(launcher=launcher, session=session, store=store, trainer_state=trainer_state)
     vr.mappers(launcher, outcome, ask_session_end_time())
     fip.run_mapper(launcher)
+    ephys.run_mapper(open_ephys_session_directory)
 
 
 recover_session.step(vr.vr_foraging.get("qc"))

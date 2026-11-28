@@ -32,6 +32,7 @@ def test_descriptions_are_distinct():
     [
         (main.vr_foraging, ["register", "acquire", "session_end_time"]),
         (main.vr_foraging_fip, ["register", "acquire", "session_end_time"]),
+        (main.vr_foraging_ephys, ["register", "acquire", "session_end_time"]),
         (main.fip, ["register", "acquire"]),
         (main.calibrate_olfactometer, ["register", "calibrate", "session_end_time"]),
     ],

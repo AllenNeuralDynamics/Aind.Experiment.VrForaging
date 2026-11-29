@@ -182,7 +182,7 @@ dev = [
 
 [[package]]
 name = "aind-clabe"
-version = "0.18.0rc9"
+version = "0.18.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aind-behavior-services" },
@@ -195,9 +195,9 @@ dependencies = [
     { name = "requests" },
     { name = "rich" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2a/fa/74cee39d20ea270ac08739c2389ab39f2dffc77b0168458792c07c686e15/aind_clabe-0.18.0rc9.tar.gz", hash = "sha256:37f16d62bbe94ea34b55c224b84e89c9025d4c051acc424d900483302064991a", size = 3485936, upload-time = "2026-11-28T17:44:58.793Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/84/d1/29e6fd4919698fca7ba321a55ceafad3bc1eca4219cef361b25e7efc7cf6/aind_clabe-0.18.0.tar.gz", hash = "sha256:5b18f964e2e1c5d0afad6f41cf7780fdc342e662ed268c7823da44064e024a1c", size = 3485934, upload-time = "2026-11-29T21:08:54.811Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/06/d2/d61fdd69f36359ea2b521157e1c1ce806771bb8674c91d56353954e320f6/aind_clabe-0.18.0rc9-py3-none-any.whl", hash = "sha256:53241018002332c5cb97ad4e42bc25f0ea094bc0f90da3bd88e8527906f9de92", size = 3584603, upload-time = "2026-11-28T17:44:57.202Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/13/e820e3c5bddaf4fe8adae4dc91a9503d63a6756e1c3fdb90daa7bfcec14f/aind_clabe-0.18.0-py3-none-any.whl", hash = "sha256:718723e88fbbf04ca3e6ef1c70cad3ff55e2b3ce67d1fe97d5a85049fd7d7a2b", size = 3584553, upload-time = "2026-11-29T21:08:53.325Z" },
 ]
 
 [package.optional-dependencies]
@@ -316,7 +316,7 @@ requires-dist = [
     { name = "aind-behavior-vr-foraging", extras = ["data"], editable = "Aind.Behavior.VrForaging/src/packages/aind_behavior_vr_foraging" },
     { name = "aind-behavior-vr-foraging-curricula", editable = "Aind.Behavior.VrForaging/src/packages/aind_behavior_vr_foraging_curricula" },
     { name = "aind-behavior-vr-foraging-data-mappers", editable = "Aind.Behavior.VrForaging/src/packages/aind_behavior_vr_foraging_data_mappers" },
-    { name = "aind-clabe", extras = ["aind-services", "otel", "frontend"], specifier = ">=0.18.0rc9" },
+    { name = "aind-clabe", extras = ["aind-services", "otel", "frontend"], specifier = ">=0.18.0" },
     { name = "aind-data-access-api", specifier = ">=1.10.0" },
     { name = "aind-physiology-fip", extras = ["data"], editable = "Aind.Physiology.Fip/src/packages/aind_physiology_fip" },
     { name = "aind-physiology-fip-data-mappers", editable = "Aind.Physiology.Fip/src/packages/aind_physiology_fip_data_mappers" },

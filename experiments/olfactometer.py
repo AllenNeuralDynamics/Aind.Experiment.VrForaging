@@ -81,8 +81,8 @@ def task() -> OlfactometerCalibrationLogic:
 calibrate_olfactometer.step(steps.register())
 
 
-# A barrier: once the calibration is recorded, going back must not record it again. A failed one can be retried.
-@calibrate_olfactometer.step(barrier=True, cancellable=True)
+# Irreversible: once the calibration is recorded, going back must not record it again. A failed one can be retried.
+@calibrate_olfactometer.step(irreversible=True, cancellable=True)
 async def calibrate(
     launcher: Launcher, session: Session, rig: OlfactometerCalibrationRig, task: OlfactometerCalibrationLogic
 ) -> CommandResult:
@@ -96,8 +96,8 @@ async def calibrate(
     ).run_async()
 
 
-# A barrier too: going back to it would take the end time again, later than the calibration ended.
-@calibrate_olfactometer.step(barrier=True)
+# Also irreversible: going back to it would take the end time again, later than the calibration ended.
+@calibrate_olfactometer.step(irreversible=True)
 def session_end_time() -> datetime.datetime:
     """The calibration workflow logs no wall-clock end time, so the mapper needs this one."""
     return utcnow()

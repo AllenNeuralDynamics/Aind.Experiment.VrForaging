@@ -22,7 +22,7 @@ from clabe.aind.smartsheet import SmartsheetScheduleClient
 from clabe.apps import AindBehaviorServicesBonsaiApp, CommandResult, CurriculumOutcome
 from clabe.launcher import Launcher
 from clabe.stores import CompositeStore, Kind, LocalFileStore, Store
-from clabe.workflow import GoBack, OnFailure, Workflow, concurrently
+from clabe.workflow import GoBack, OnFailure, Workflow, concurrently, irreversible
 from pydantic import BaseModel
 
 from . import fip
@@ -189,9 +189,9 @@ def positioned_rig(rig: AindVrForagingRig, manipulator: ByAnimalManipulatorModif
 # Acquisition ------------------------------------------------------------------------------------------------------
 
 
-# A barrier: once the session is recorded, going back must not record it again (into the same session folder).
-# A failed acquisition can still be retried; it has not completed.
-@vr_foraging.step(barrier=True, cancellable=True, on_failure=OnFailure.RETRY | OnFailure.ABORT)
+# The point of no return is partway through: once the apps start, going back must not record the session again (into
+# the same session folder). A failed acquisition can still be retried; it has not completed.
+@vr_foraging.step(cancellable=True, on_failure=OnFailure.RETRY | OnFailure.ABORT)
 async def acquire(
     launcher: Launcher,
     session: Session,
@@ -203,11 +203,12 @@ async def acquire(
     apps = {"behavior": behavior_app(launcher, positioned_rig, session, task)}
     if fip_rig is not None:
         apps["fip"] = fip.fip_app(launcher, fip_rig, session)
+    irreversible()
     return await concurrently(**{name: app.run_async for name, app in apps.items()})
 
 
-# A barrier too: going back to it would take the end time again, later than the session ended.
-@vr_foraging.step(barrier=True)
+# Also irreversible: going back to it would take the end time again, later than the session ended.
+@vr_foraging.step(irreversible=True)
 def session_end_time() -> datetime.datetime:
     return utcnow()
 

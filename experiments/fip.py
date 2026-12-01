@@ -88,8 +88,8 @@ fip.step(steps.preflight(checks.free_space(2e11)))
 fip.step(steps.register())
 
 
-# A barrier: once the session is recorded, going back must not record it again. A failed one can be retried.
-@fip.step(barrier=True, cancellable=True)
+# Irreversible: once the session is recorded, going back must not record it again. A failed one can be retried.
+@fip.step(irreversible=True, cancellable=True)
 async def acquire(launcher: Launcher, session: Session, rig: AindPhysioFipRig) -> CommandResult:
     return await fip_app(launcher, rig, session).run_async()
 

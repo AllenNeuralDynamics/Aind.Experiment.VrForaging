@@ -384,7 +384,7 @@ requires-dist = [
 
 [[package]]
 name = "aind-physiology-openephys"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "Aind.Physiology.OpenEphys/src/packages/aind_physiology_openephys" }
 dependencies = [
     { name = "aind-behavior-services" },

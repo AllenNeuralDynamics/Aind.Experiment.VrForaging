@@ -21,12 +21,12 @@ from clabe.aind.dataverse import DataverseStore
 from clabe.aind.smartsheet import SmartsheetScheduleClient
 from clabe.apps import AindBehaviorServicesBonsaiApp, CommandResult, CurriculumOutcome
 from clabe.launcher import Launcher
-from clabe.stores import CompositeStore, Kind, LocalFileStore, Store
+from clabe.stores import CompositeStore, Kind, Store
 from clabe.workflow import GoBack, OnFailure, Workflow, concurrently, irreversible
 from pydantic import BaseModel
 
 from . import fip
-from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, get_session_duration, run_data_transfer
+from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, get_session_duration, run_data_transfer
 from .curriculum_helpers import prepare_past_metrics
 from .vr_foraging_helpers import (
     ByAnimalManipulatorModifier,
@@ -36,7 +36,7 @@ from .vr_foraging_helpers import (
     run_vr_foraging_mappers,
 )
 
-CONFIG_LIBRARY = Path(r"\\allen\aind\scratch\AindBehavior.db\AindVrForaging")
+NAMESPACE = "aind-behavior-vr-foraging"
 RIG = Kind.from_rig(AindVrForagingRig)
 _TRAINER_STATE = Kind.from_trainer_state()
 _TASK_NAME = AindVrForagingTaskLogic.model_fields["name"].default
@@ -63,7 +63,7 @@ def records_fip(modalities: Modalities) -> bool:
 def behavior_store(session: Session) -> Store:
     """The configuration store, scoped to the animal and the task."""
     return CompositeStore(
-        default=LocalFileStore(CONFIG_LIBRARY),
+        default=ficus_store(NAMESPACE),
         routes={_TRAINER_STATE.name: DataverseStore()},
     ).scoped(subject=session.subject, task_name=_TASK_NAME)
 
@@ -338,7 +338,7 @@ def calibration_session() -> Session:
 
 @calibration.step(name="rig", title="VR Foraging rig")
 def calibration_rig() -> AindVrForagingRig:
-    return LocalFileStore(CONFIG_LIBRARY).resolve(RIG)
+    return ficus_store(NAMESPACE).resolve(RIG)
 
 
 calibration.step(steps.register())

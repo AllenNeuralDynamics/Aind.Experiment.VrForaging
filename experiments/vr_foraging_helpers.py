@@ -11,7 +11,6 @@ from aind_behavior_vr_foraging import data_contract
 from aind_behavior_vr_foraging.rig import AindVrForagingRig
 from aind_behavior_vr_foraging_data_mappers import DataMapperCli
 from clabe import ui
-from clabe.aind.modifiers import ByAnimalModifier
 from clabe.aind.smartsheet import SmartsheetScheduleClient
 from clabe.apps import CurriculumOutcome
 from clabe.launcher import Launcher
@@ -21,7 +20,8 @@ from contraqctor.contract.json import SoftwareEvents
 
 logger = logging.getLogger(__name__)
 
-_MANIPULATOR_POSITION = Kind(ManipulatorPosition, name="manipulator_init")
+#: A partial rig document: written under the "rig" name so it routes to, and layers onto, the rig in ficus.
+_RIG_LAYER: Kind[dict[str, Any]] = Kind(dict, name="rig")
 
 
 def add_scientific_contact_or_warn(smartsheet_client: SmartsheetScheduleClient, session: Session) -> Session:
@@ -90,25 +90,28 @@ def run_data_qc(launcher: Launcher) -> None:
     ui.html(qc_path, title="VrForaging QC report", button_label="Done")
 
 
-class ByAnimalManipulatorModifier(ByAnimalModifier[AindVrForagingRig]):
-    """Modifier to set and update manipulator initial position based on animal-specific data."""
+class ByAnimalManipulatorModifier:
+    """Keeps the manipulator's initial position per animal, as a subject-scoped layer of the rig in ficus.
 
-    def __init__(
-        self,
-        subject: str,
-        store: Store,
-        *,
-        launcher: Launcher,
-    ) -> None:
-        super().__init__(
-            subject,
-            store,
-            _MANIPULATOR_POSITION,
-            "manipulator.calibration.initial_position",
-        )
+    Ficus merges the animal's layer into the rig it serves for that animal, so the rig the store resolves already
+    starts the manipulator where the animal's last session left it: `inject` has nothing to add. `update` writes the
+    position the session ended at back to that layer, for the animal's next session.
+    """
+
+    def __init__(self, subject: str, store: Store, *, launcher: Launcher) -> None:
+        self._subject = subject
+        self._store = store
         self._launcher = launcher
 
-    def _process_before_update(self) -> ManipulatorPosition:
+    def inject(self, rig: AindVrForagingRig) -> AindVrForagingRig:
+        return rig
+
+    def update(self) -> None:
+        position = self._last_parking_position()
+        partial_rig = {"manipulator": {"calibration": {"initial_position": position.model_dump(mode="json")}}}
+        self._store.write(_RIG_LAYER, partial_rig, scope={"subject": self._subject})
+
+    def _last_parking_position(self) -> ManipulatorPosition:
         _dataset = data_contract.dataset(self._launcher.session_directory)
         manipulator_parking_position: SoftwareEvents = cast(
             SoftwareEvents,

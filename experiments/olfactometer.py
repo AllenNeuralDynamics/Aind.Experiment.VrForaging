@@ -16,18 +16,18 @@ from clabe.aind.watchdog import UploadGroup, WatchdogDataTransferService, Watchd
 from clabe.apps import AindBehaviorServicesBonsaiApp, CommandResult
 from clabe.launcher import Launcher
 from clabe.session import SessionBuilder
-from clabe.stores import Kind, LocalFileStore
+from clabe.stores import Kind
 from clabe.workflow import Abort, Workflow
 from pydantic import create_model
 
-from .common import EXIT_PROMPT_TIMEOUT_S, ask_session_end_time, copy_logs
+from .common import EXIT_PROMPT_TIMEOUT_S, ask_session_end_time, copy_logs, ficus_store
 
 #: AIND marks calibration data assets with this subject id.
 #: https://docs.allenneuraldynamics.org/en/latest/acquire_upload/calibration.html
 _CALIBRATION_SUBJECT_ID = "calibration"
 
 _REPOSITORY = Path("Aind.Behavior.Device.Olfactometer")
-_CONFIG_LIBRARY = Path(r"\\allen\aind\scratch\AindBehavior.db\AindBehaviorDeviceOlfactometer")
+_NAMESPACE = "aind-behavior-device-olfactometer"
 _RIG = Kind.from_rig(OlfactometerCalibrationRig)
 _PARAMETER_FIELDS = ("full_flow_rate", "n_repeats_per_stimulus", "time_on", "time_off")
 _ParametersForm = create_model(
@@ -62,7 +62,7 @@ def session(launcher: Launcher) -> Session:
 
 @calibrate_olfactometer.step(title="Olfactometer rig")
 def rig() -> OlfactometerCalibrationRig:
-    return LocalFileStore(_CONFIG_LIBRARY).resolve(_RIG)
+    return ficus_store(_NAMESPACE).resolve(_RIG)
 
 
 calibrate_olfactometer.step(steps.preflight(checks.free_space(2e10)))

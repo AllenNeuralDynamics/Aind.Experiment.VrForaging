@@ -16,7 +16,7 @@ from aind_behavior_services.session import Session
 from clabe import steps
 from clabe.workflow import RunStatus
 
-from experiments import fip
+from experiments import fip, open_ephys
 from experiments import recover_session as recover
 from experiments import vr_foraging as vr
 
@@ -84,6 +84,7 @@ class Harness:
     def __init__(self, monkeypatch: pytest.MonkeyPatch, session_directory: Path) -> None:
         self.log: list[str] = []
         self.launcher = FakeLauncher(session_directory=session_directory, temp_dir=session_directory.parent / "tmp")
+        self.open_ephys_directory: Path | None = None
         self.curriculum_inputs: dict[str, Any] = {}
 
         async def curriculum(**inputs: Any) -> str:
@@ -94,11 +95,17 @@ class Harness:
         # How long the recorded session lasted (None: unknown); read by the check shared with vr-foraging.
         self.session_duration: datetime.timedelta | None = datetime.timedelta(minutes=30)
         monkeypatch.setattr(vr, "get_session_duration", lambda directory, start: self.session_duration)
+
+        def find_session_directory(session: Session) -> Path | None:
+            return self.open_ephys_directory
+
         monkeypatch.setattr(recover, "curriculum", curriculum)
+        monkeypatch.setattr(open_ephys, "find_session_directory", find_session_directory)
         monkeypatch.setattr(
             vr, "run_vr_foraging_mappers", lambda launcher, outcome, end: self.log.append(f"vr mappers {outcome} {end}")
         )
         monkeypatch.setattr(fip, "run_mapper", lambda launcher: self.log.append("fip mapper"))
+        monkeypatch.setattr(open_ephys, "run_mapper", lambda path: self.log.append(f"open ephys mapper on {path}"))
         monkeypatch.setattr(vr, "run_data_transfer", lambda *args, **kwargs: self.log.append("transfer"))
 
     def run(self, answers: dict[str, Any]):
@@ -137,6 +144,7 @@ def test_reprocesses_the_session_from_its_folder(harness: Harness, session_direc
         "curriculum",
         f"vr mappers curriculum-outcome {end_time}",
         "fip mapper",
+        "open ephys mapper on None",
         "transfer",
     ]
 
@@ -170,6 +178,27 @@ def test_a_short_session_runs_the_curriculum_when_the_operator_confirms(harness:
         "curriculum",
         f"vr mappers curriculum-outcome {datetime.datetime(2026, 11, 25, 12, 30, tzinfo=datetime.UTC)}",
     ]
+
+
+def test_adds_the_found_open_ephys_folder_to_the_session_and_maps_it(
+    harness: Harness, tmp_path: Path, session_directory
+):
+    harness.open_ephys_directory = tmp_path / "ephys" / "test-mouse"
+
+    run, _ = harness.run(
+        {
+            CHOOSE_DIRECTORY: str(session_directory),
+            REPROCESS: True,
+            END_TIME: "2026-11-25T12:30:00Z",
+            QC: False,
+            TRANSFER: False,
+        }
+    )
+
+    assert run.status is RunStatus.COMPLETED
+    # Joining the launcher's session folders is what makes a later transfer include it.
+    assert harness.launcher.session_directories == [harness.open_ephys_directory]
+    assert f"open ephys mapper on {harness.open_ephys_directory}" in harness.log
 
 
 def test_can_transfer_without_reprocessing(harness: Harness, session_directory):

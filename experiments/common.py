@@ -8,13 +8,27 @@ from typing import Any
 
 from aind_behavior_services.session import Session
 from clabe import ui
+from clabe.aind.confierge import ConfiergeSettings, ConfiergeStore
 from clabe.aind.smartsheet import SmartsheetScheduleClient
+from clabe.aind.validators import get_aind_rig_name
 from clabe.aind.watchdog import WatchdogDataTransferService, WatchdogSettings
 from clabe.launcher import Launcher
 from clabe.logging import otel
 from clabe.workflow import step_defaults
 
 logger = logging.getLogger(__name__)
+
+
+def ficus_store(namespace: str) -> ConfiergeStore:
+    """A store over a ficus namespace, scoped to this rig.
+
+    Ficus keys rigs by the AIND rig id (``aibs_comp_id``, e.g. ``FRG.4-A``), not by the Windows computer name that
+    `ConfiergeStore` scopes to by default.
+    """
+    return ConfiergeStore(
+        ConfiergeSettings(namespace=namespace), scope={"computer_name": get_aind_rig_name(required=True)}
+    )
+
 
 # Seconds the launcher waits at its "Press Enter to exit" prompt before closing on its own.
 EXIT_PROMPT_TIMEOUT_S = 60

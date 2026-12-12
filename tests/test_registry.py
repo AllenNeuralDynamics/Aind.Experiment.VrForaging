@@ -28,18 +28,20 @@ def test_descriptions_are_distinct():
 
 
 @pytest.mark.parametrize(
-    ("workflow", "barriers"),
+    ("workflow", "irreversible"),
     [
-        (main.vr_foraging, ["register", "acquire", "session_end_time"]),
-        (main.vr_foraging_fip, ["register", "acquire", "session_end_time"]),
+        # VrForaging's `acquire` is irreversible partway, by calling `irreversible()` as its apps start; see the
+        # workflow tests.
+        (main.vr_foraging, ["register", "session_end_time"]),
+        (main.vr_foraging_fip, ["register", "session_end_time"]),
         (main.fip, ["register", "acquire"]),
         (main.calibrate_olfactometer, ["register", "calibrate", "session_end_time"]),
     ],
     ids=lambda value: value.name if isinstance(value, Workflow) else None,
 )
-def test_what_records_data_is_a_barrier(workflow: Workflow, barriers: list[str]):
+def test_what_records_data_is_irreversible(workflow: Workflow, irreversible: list[str]):
     # Once it has recorded, going back must not record (nor take the end time) again; see the workflow tests.
-    assert [step.name for step in workflow.steps if step.barrier] == barriers
+    assert [step.name for step in workflow.steps if step.irreversible] == irreversible
 
 
 class QcHarness:

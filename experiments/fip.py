@@ -10,14 +10,14 @@ from clabe import checks, steps, ui
 from clabe.apps import AindBehaviorServicesBonsaiApp, CommandResult
 from clabe.launcher import Launcher
 from clabe.logging import otel
-from clabe.stores import Kind, LocalFileStore
+from clabe.stores import Kind
 from clabe.workflow import Workflow
 
-from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, run_data_transfer
+from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, run_data_transfer
 
 logger = logging.getLogger(__name__)
 
-_CONFIG_LIBRARY = Path(r"\\allen\aind\scratch\AindBehavior.db\AindPhysiologyFip")
+_NAMESPACE = "aind-physiology-fip"
 _RIG = Kind.from_rig(AindPhysioFipRig)
 _WORKFLOW = Path(r"./Aind.Physiology.Fip/src/main.bonsai")
 _PHOTOBLEACHING_WORKFLOW = Path(r"./Aind.Physiology.Fip/src/photobleaching.bonsai")
@@ -25,8 +25,8 @@ _BONSAI_EXECUTABLE = Path(r"./Aind.Physiology.Fip/.bonsai/bonsai.exe")
 
 
 def resolve_rig() -> AindPhysioFipRig:
-    """Prompts for / loads a FIP rig from its configuration library."""
-    return LocalFileStore(_CONFIG_LIBRARY).resolve(_RIG)
+    """The FIP rig ficus serves for this computer."""
+    return ficus_store(_NAMESPACE).resolve(_RIG)
 
 
 def fip_app(launcher: Launcher, rig: AindPhysioFipRig, session: Session) -> AindBehaviorServicesBonsaiApp:

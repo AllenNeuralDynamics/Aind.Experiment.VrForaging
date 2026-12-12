@@ -361,8 +361,8 @@ def test_going_back_across_the_acquisition_is_refused(harness: Harness, target: 
     failure = next(
         e for e in run.events.since(0) if isinstance(e, PromptOpened) and e.spec.get("field") == "curriculum.failed"
     )
-    assert "a barrier has been passed" in failure.spec["label"]
-    # Going back is still offered, but only to a step after the barrier (the one just before the curriculum).
+    assert "irreversible" in failure.spec["label"]
+    # Going back is still offered, but only to a step after the irreversible one (the one just before the curriculum).
     assert [o["label"] for o in failure.spec["options"] if o["value"] == "back"] == ["Go back to Short session check"]
 
 

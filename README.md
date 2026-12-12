@@ -30,11 +30,13 @@ amount of glue code:
   of this repository.
 - **`experiments/`** — the workflows and their helpers:
   - `vr_foraging.py` — the VrForaging workflow and its `calibration`. One workflow covers every combination of
-    modalities: its `modalities` step decides whether FIP records, and the FIP steps only run when it does
-    (`when=`). `vr-foraging-fip` is a variant with that step fixed, until it is decided per session.
+    modalities: its `modalities` step decides whether FIP and Open Ephys record, and their steps only run when they
+    do (`when=`). `vr-foraging-fip` and `vr-foraging-ephys` are variants with that step fixed, until it is decided
+    per session.
   - `recover_session.py` — loads a session from its directory, then reuses the VrForaging steps that run after the
     session.
-  - `fip.py` — FIP's rig library, app, mapper and QC, and the FIP-only workflows.
+  - `fip.py`, `open_ephys.py` — each modality's rig library, app, mapper and QC; `fip.py` also has the FIP-only
+    workflows.
   - `olfactometer.py` — olfactometer calibration and its recovery.
   - `common.py` (logs, data transfer), `vr_foraging_helpers.py`, `curriculum_helpers.py`.
 - **`main.py`** — the workflow registry. It imports the clabe `Workflow`s so
@@ -43,6 +45,8 @@ amount of glue code:
   clabe runs and serves to the terminal, the browser or an agent. Currently defined workflows:
   - `vr-foraging` — run VrForaging on its own.
   - `vr-foraging-fip` — run VrForaging and FIP concurrently as a single combined session.
+  - `vr-foraging-ephys` — run VrForaging and Open Ephys, here or on another computer, as a single combined
+    session (see [Open Ephys](#open-ephys)).
   - `fip` — run FIP acquisition on its own, without the behavior component.
   - `fip-photobleaching` — run the FIP photobleaching workflow (blue light on, no data recorded).
   - `calibration` — run only the VrForaging rig for calibration; nothing is recorded.
@@ -54,7 +58,7 @@ amount of glue code:
   `Workflow` runner, stores (rig/task/trainer-state selection), data-transfer services, curriculum
   runner, Smartsheet schedule lookups for scientific contacts and transfer metadata, and the generic CLI used to
   run `main.py`. The workflows need clabe 0.18.2 or later.
-- **`experiments/_compat.py`** — aliases the clabe module the pinned submodules still import by its old name
+- **`experiments/_compat.py`** — aliases the clabe module the VrForaging and FIP submodules still import by its old name
   (`clabe.data_mapper.aind_data_schema`). Remove it once the submodules are updated.
 - **`pyproject.toml`** / **`uv.lock`** define the single Python environment (managed by
   [`uv`](https://docs.astral.sh/uv/)) that all of the above run in. `[tool.ruff]` excludes the
@@ -67,6 +71,41 @@ amount of glue code:
 3. Run `./scripts/deploy.cmd`
 4. Ensure `clabe.yml` is defined in your system. There is an example in `examples/clabe.yml` that can be used to get you going by copying it into `./local`.
 
+## Open Ephys
+
+`vr-foraging-ephys` records Open Ephys alongside VrForaging, using `AindBehaviorServicesOpenEphysApp` from
+[Aind.Physiology.OpenEphys](https://github.com/AllenNeuralDynamics/Aind.Physiology.OpenEphys). The Open Ephys rig is
+picked from the `AindPhysiologyOpenEphys` configuration library. If its `computer_name` is this computer, Open Ephys
+runs here; otherwise it runs on that computer through its clabe daemon, which needs:
+
+1. A checkout of this repository on the same commit under `C:/git`, deployed with `./scripts/deploy.cmd` (this
+   downloads the GUI). The workflow checks the commit and submodules before starting.
+2. The clabe daemon running there, deployed with ssh-deployment's `DeployClabeDaemon` step (at the clabe this
+   repository's `uv.lock` pins). A token is optional: if set (`DAEMON_CLABE_TOKEN` there), also set
+   `worker_client: token:` in `clabe.yml` here.
+3. A shared data folder: share the Open Ephys rig's `data_directory` (e.g. `D:\data` as `data`). The daemon reports
+   it, so the launcher reaches the session as `\\EPHYS-PC\data\<session name>`. Without a share it falls back to the
+   drive's administrative share (`\\EPHYS-PC\D$\...`), which needs administrator rights there.
+4. Administrator rights for the launcher's account on that computer, only if the daemon is down and has to be started
+   remotely (`ensure_running`).
+
+Open Ephys records to `<data_directory>/<session name>/ecephys` on its computer. The workflow registers the session
+there through the daemon (`remote.register_session`), starts recording before the behavior starts and stops it when
+the behavior ends. Afterwards the launcher writes `ecephys_acquisition.json` and `ecephys_instrument.json` next to it.
+Their `instrument_id` is the Open Ephys rig's `rig_name`, distinct from the behavior rig's.
+
+The data transfer hands `launcher.session_directories` to the watchdog: this computer's session folder, then the Open
+Ephys one through its share. The watchdog copies the data when its job runs (`schedule_time`), not when the session
+ends, and under its own account. So:
+
+- the watchdog's account needs read access to the share, and write access if `delete_modalities_source_after_success`
+  applies to `ecephys` (it then deletes the recording on the Open Ephys computer);
+- the Open Ephys computer must be on, and the data in place, until its job has run.
+
+When Open Ephys runs on this computer, it records to its rig's `data_directory`, which the workflow adds to
+`launcher.session_directories` (`launcher.add_session_directory`). Recovery does the same with the Open Ephys folder
+it finds.
+
 ## Launching an experiment
 
 `main.py` defines the available experiments (see [Architecture](#architecture)). Launch one with
@@ -74,7 +113,7 @@ the generic `clabe` CLI:
 
 ```powershell
 uv run clabe run                                      # prompts for the workflow to run
-uv run clabe run --experiment-name vr-foraging-fip    # or name it
+uv run clabe run --experiment-name vr-foraging-ephys  # or name it
 ```
 
 The run is also served at <http://localhost:8090>, to follow or answer from a browser. You can also pass any `clabe`

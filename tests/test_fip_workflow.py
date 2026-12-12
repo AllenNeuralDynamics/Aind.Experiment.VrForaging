@@ -7,6 +7,7 @@ from typing import Any
 import aind_physiology_fip.data_qc
 import pytest
 from aind_behavior_services.session import Session
+from clabe.apps import CommandError
 from clabe.workflow import RunStatus
 
 from experiments import fip
@@ -80,6 +81,24 @@ def test_photobleaching_runs_the_photobleaching_workflow_with_the_rig_only(monke
     ]
     # Exits on success without waiting for Enter (clabe still waits after a failure).
     assert fip.fip_photobleaching.exit_prompt_timeout == 0
+
+
+def test_photobleaching_ignores_a_failing_bonsai_exit(monkeypatch, launcher: FakeLauncher):
+    """Bonsai can exit non-zero while tearing down after the scheduled stop (#57); the run still completes."""
+
+    class FailingBonsaiApp:
+        def __init__(self, **kwargs: Any) -> None:
+            pass
+
+        async def run_async(self) -> str:
+            raise CommandError(exit_code=1, stderr="teardown exploded")
+
+    monkeypatch.setattr(fip, "AindBehaviorServicesBonsaiApp", FailingBonsaiApp)
+    workflow = fip.fip_photobleaching.variant("test-photobleaching").replace("rig", lambda: "fip-rig")
+
+    run, client = execute(workflow, launcher=launcher)
+
+    assert run.status is RunStatus.COMPLETED and client.asked == []
 
 
 # Mapper and QC ----------------------------------------------------------------------------------------------------

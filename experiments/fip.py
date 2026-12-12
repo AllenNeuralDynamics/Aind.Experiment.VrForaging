@@ -7,7 +7,7 @@ from aind_behavior_services.session import Session
 from aind_physiology_fip.rig import AindPhysioFipRig
 from aind_physiology_fip_data_mappers import DataMapperCli as FipDataMapperCli
 from clabe import checks, steps, ui
-from clabe.apps import AindBehaviorServicesBonsaiApp, CommandResult
+from clabe.apps import AindBehaviorServicesBonsaiApp, CommandError, CommandResult
 from clabe.launcher import Launcher
 from clabe.logging import otel
 from clabe.stores import Kind, LocalFileStore
@@ -112,8 +112,9 @@ def transfer(launcher: Launcher, session: Session) -> None:
     run_data_transfer(launcher, session)
 
 
-# Photobleaching: the workflow only takes the rig (no session, data, mappers, QC or transfer). After a success it
-# exits without waiting for the user to close the session; after a failure it waits, so the error stays on screen.
+# Photobleaching: the workflow only takes the rig (no session, data, mappers, QC or transfer). It exits without
+# waiting for the user to close the session. Nothing is recorded, so a non-zero Bonsai exit is logged and ignored:
+# tearing the workflow down after its scheduled stop can fail (#57), and that would otherwise hold the launcher open.
 
 fip_photobleaching = Workflow(
     "fip-photobleaching",
@@ -126,11 +127,16 @@ fip_photobleaching.step(resolve_rig, name="rig", title="FIP rig")
 
 
 @fip_photobleaching.step
-async def photobleach(launcher: Launcher, rig: AindPhysioFipRig) -> CommandResult:
-    return await AindBehaviorServicesBonsaiApp(
-        workflow=_PHOTOBLEACHING_WORKFLOW,
-        executable=_BONSAI_EXECUTABLE,
-        temp_directory=launcher.temp_dir,
-        rig=rig,
-        is_editor_mode=False,
-    ).run_async()
+async def photobleach(launcher: Launcher, rig: AindPhysioFipRig) -> CommandResult | None:
+    try:
+        return await AindBehaviorServicesBonsaiApp(
+            workflow=_PHOTOBLEACHING_WORKFLOW,
+            executable=_BONSAI_EXECUTABLE,
+            temp_directory=launcher.temp_dir,
+            rig=rig,
+            is_editor_mode=False,
+        ).run_async()
+    except CommandError as e:
+        logger.warning("Photobleaching workflow exited with code %s; ignoring it. stderr: %s", e.exit_code, e.stderr)
+        otel.record_exception(e)
+        return None

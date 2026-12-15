@@ -26,7 +26,7 @@ wheels = [
 
 [[package]]
 name = "aind-behavior-device-olfactometer"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "Aind.Behavior.Device.Olfactometer" }
 dependencies = [
     { name = "aind-behavior-services" },

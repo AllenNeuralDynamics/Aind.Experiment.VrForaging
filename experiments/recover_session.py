@@ -16,7 +16,7 @@ from clabe.workflow import Abort, Workflow
 
 from . import fip
 from . import vr_foraging as vr
-from .common import EXIT_PROMPT_TIMEOUT_S, ask_session_end_time
+from .common import EXIT_PROMPT_TIMEOUT_S
 from .curriculum_helpers import prepare_past_metrics
 
 recover_session = Workflow(
@@ -98,7 +98,7 @@ async def reprocess(
     outcome = None
     if vr.evaluate_curriculum(launcher, session):
         outcome = await curriculum(launcher=launcher, session=session, store=store, trainer_state=trainer_state)
-    vr.mappers(launcher, outcome, ask_session_end_time())
+    vr.mappers(launcher, outcome)
     fip.run_mapper(launcher)
 
 

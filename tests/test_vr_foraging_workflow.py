@@ -350,7 +350,7 @@ def _go_back_once(target: str, log: list[str]) -> Callable[[], None]:
     return curriculum
 
 
-@pytest.mark.parametrize("target", ["manipulator", "positioned_rig", "acquire", "session_end_time"])
+@pytest.mark.parametrize("target", ["manipulator", "positioned_rig", "acquire"])
 def test_going_back_across_the_acquisition_is_refused(harness: Harness, target: str):
     workflow = harness.build(vr.vr_foraging).replace("curriculum", _go_back_once(target, harness.log))
 

@@ -18,7 +18,6 @@ def mapped_session_directory(session_directory: Path) -> Path:
     VrForagingDataMapperCli(
         data_path=session_directory,
         repository_path=VR_FORAGING,
-        session_end_time=SESSION_END_TIME,
     ).cli_cmd()
     FipDataMapperCli(data_path=session_directory, repository_path=FIP).cli_cmd()
     return session_directory

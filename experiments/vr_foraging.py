@@ -207,12 +207,6 @@ async def acquire(
     return await concurrently(**{name: app.run_async for name, app in apps.items()})
 
 
-# Also irreversible: going back to it would take the end time again, later than the session ended.
-@vr_foraging.step(irreversible=True)
-def session_end_time() -> datetime.datetime:
-    return utcnow()
-
-
 # After the session ------------------------------------------------------------------------------------------------
 
 
@@ -276,9 +270,9 @@ vr_foraging.step(steps.waterlog(lambda launcher: calculate_consumed_water(launch
 
 
 @vr_foraging.step
-def mappers(launcher: Launcher, curriculum: CurriculumOutcome | None, session_end_time: datetime.datetime) -> None:
-    """Maps the VrForaging data to the data schema."""
-    run_vr_foraging_mappers(launcher, curriculum, session_end_time)
+def mappers(launcher: Launcher, curriculum: CurriculumOutcome | None) -> None:
+    """Maps the VrForaging data to the data schema. The session's end is read from its data."""
+    run_vr_foraging_mappers(launcher, curriculum)
 
 
 @vr_foraging.step(title="FIP mapper", when=records_fip)

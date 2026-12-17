@@ -25,7 +25,6 @@ from .integration.conftest import _load_example
 
 CHOOSE_DIRECTORY = "Choose the session directory to recover:"
 REPROCESS = "Would you like to run curriculum evaluation and metadata mapping?"
-END_TIME = "Enter the session end time in ISO format (YYYY-MM-DDTHH:MM:SSz), e.g: 2024-01-01T12:00:00Z:"
 QC = "Would you like to generate a qc report?"
 TRANSFER = "Would you like to transfer data?"
 # Where `Launcher.copy_logs` puts the run's logs, which hold the inputs the apps were started with.
@@ -96,7 +95,7 @@ class Harness:
         monkeypatch.setattr(vr, "get_session_duration", lambda directory, start: self.session_duration)
         monkeypatch.setattr(recover, "curriculum", curriculum)
         monkeypatch.setattr(
-            vr, "run_vr_foraging_mappers", lambda launcher, outcome, end: self.log.append(f"vr mappers {outcome} {end}")
+            vr, "run_vr_foraging_mappers", lambda launcher, outcome: self.log.append(f"vr mappers {outcome}")
         )
         monkeypatch.setattr(fip, "run_mapper", lambda launcher: self.log.append("fip mapper"))
         monkeypatch.setattr(vr, "run_data_transfer", lambda *args, **kwargs: self.log.append("transfer"))
@@ -121,27 +120,25 @@ def test_reprocesses_the_session_from_its_folder(harness: Harness, session_direc
         {
             CHOOSE_DIRECTORY: str(session_directory),
             REPROCESS: True,
-            END_TIME: "2026-11-25T12:30:00Z",
             QC: False,
             TRANSFER: True,
         }
     )
 
     assert run.status is RunStatus.COMPLETED
-    assert client.asked == [CHOOSE_DIRECTORY, REPROCESS, END_TIME, QC, TRANSFER]
+    assert client.asked == [CHOOSE_DIRECTORY, REPROCESS, QC, TRANSFER]
     # The curriculum is evaluated from what the original run started with, not from today's store.
     assert harness.curriculum_inputs["session"] == session
     assert harness.curriculum_inputs["trainer_state"] == trainer_state
-    end_time = datetime.datetime(2026, 11, 25, 12, 30, tzinfo=datetime.UTC)
     assert harness.log == [
         "curriculum",
-        f"vr mappers curriculum-outcome {end_time}",
+        "vr mappers curriculum-outcome",
         "fip mapper",
         "transfer",
     ]
 
 
-REPROCESS_ANSWERS = {REPROCESS: True, END_TIME: "2026-11-25T12:30:00Z", QC: False, TRANSFER: False}
+REPROCESS_ANSWERS = {REPROCESS: True, QC: False, TRANSFER: False}
 
 
 def test_a_short_session_asks_before_the_curriculum_and_skips_it_by_default(harness: Harness, session_directory):
@@ -152,10 +149,10 @@ def test_a_short_session_asks_before_the_curriculum_and_skips_it_by_default(harn
     )
 
     assert run.status is RunStatus.COMPLETED
-    # The same question as in vr-foraging, asked once the operator chose to reprocess, before the end time.
+    # The same question as in vr-foraging, asked once the operator chose to reprocess.
     assert client.asked[2].startswith("This session lasted 4 min 0 s, less than 10 min 0 s.")
     assert "curriculum" not in harness.log
-    assert harness.log[0].startswith("vr mappers None ")  # mapped, with no curriculum suggestion
+    assert harness.log[0] == "vr mappers None"  # mapped, with no curriculum suggestion
 
 
 def test_a_short_session_runs_the_curriculum_when_the_operator_confirms(harness: Harness, session_directory):
@@ -168,15 +165,14 @@ def test_a_short_session_runs_the_curriculum_when_the_operator_confirms(harness:
     assert run.status is RunStatus.COMPLETED
     assert harness.log[:2] == [
         "curriculum",
-        f"vr mappers curriculum-outcome {datetime.datetime(2026, 11, 25, 12, 30, tzinfo=datetime.UTC)}",
+        "vr mappers curriculum-outcome",
     ]
 
 
 def test_can_transfer_without_reprocessing(harness: Harness, session_directory):
-    run, client = harness.run({CHOOSE_DIRECTORY: str(session_directory), REPROCESS: False, QC: False, TRANSFER: True})
+    run, _ = harness.run({CHOOSE_DIRECTORY: str(session_directory), REPROCESS: False, QC: False, TRANSFER: True})
 
     assert skipped_steps(run)["reprocess"] == "declined"
-    assert END_TIME not in client.asked
     assert harness.log == ["transfer"]
 
 

@@ -1,6 +1,5 @@
 """VrForaging helpers: Smartsheet lookups, the manipulator position, the mappers and the QC report."""
 
-import datetime
 import logging
 from pathlib import Path
 from typing import Any, cast
@@ -52,7 +51,6 @@ def disable_sniff_detector_without_thermistor(
 def run_vr_foraging_mappers(
     launcher: Launcher,
     curriculum: CurriculumOutcome | None,
-    session_end_time: datetime.datetime,
 ) -> None:
     """Maps the VrForaging data to the data schema (``acquisition.json``, ``instrument.json``, ...)."""
     assert launcher.repository.working_tree_dir is not None
@@ -62,7 +60,6 @@ def run_vr_foraging_mappers(
         repository_path=Path(launcher.repository.working_tree_dir) / "Aind.Behavior.VrForaging",
         curriculum_suggestion=curriculum.suggestion_path if curriculum else None,
         curriculum_repository_path=curriculum.settings.project_directory if curriculum else None,
-        session_end_time=session_end_time,
     ).cli_cmd()
 
 

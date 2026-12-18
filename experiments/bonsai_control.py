@@ -78,7 +78,8 @@ async def run(launcher: Launcher, apps: Mapping[str, AindBehaviorServicesBonsaiA
                 await asyncio.sleep(FIP_TO_BEHAVIOR_DELAY_S)
             started.append((protocol, client))  # before sending: a Start in flight when cancelled still gets Stop
             reply = await client.invoke(protocol.start, protocol.start.request())
-            if reply.error is not None:
+            # AlreadyRunning: the operator pressed Start already, which is fine.
+            if reply.error is not None and reply.error.code != "AlreadyRunning":
                 raise RuntimeError(
                     f"{client.manifest.protocol} did not start: {reply.error.code} {reply.error.message}"
                 )

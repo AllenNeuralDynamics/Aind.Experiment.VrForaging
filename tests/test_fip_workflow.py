@@ -14,7 +14,7 @@ from clabe.workflow import RunStatus
 
 from experiments import bonsai_control, fip
 
-from ._fake_bonsai import FakeBonsai
+from ._fake_bonsai import FakeBonsai, RequestLog
 from ._workflow_runner import FakeLauncher, execute, started_steps
 
 TRANSFER = "Would you like to transfer data?"
@@ -59,8 +59,9 @@ def test_fip_session_acquires_then_maps_qcs_and_copies_logs(monkeypatch, launche
 
 
 def test_fip_session_starts_fip_when_the_operator_agrees(monkeypatch, launcher: FakeLauncher):
-    served: list[str] = []
-    app = FakeBonsai("Fip", FipProtocol, served)
+    requests = RequestLog()
+    served = requests.entries
+    app = FakeBonsai("Fip", FipProtocol, requests)
     monkeypatch.setattr(fip, "fip_app", lambda launcher, rig, session: app)
     monkeypatch.setattr(bonsai_control, "fip", partial(bonsai_control.fip, address=app.address))
     workflow = (

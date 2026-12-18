@@ -3,7 +3,8 @@
 `run` launches the apps (as `concurrently` branches, so a crashed app still offers Retry / Continue / Stop all) and,
 next to them, a controller that:
 
-1. waits for each workflow's server to answer, giving up early if its Bonsai process has already exited;
+1. waits for each workflow's server to answer. A workflow whose Bonsai process exits is dropped: clabe's own prompt
+   for the failed app (Retry / Continue without / Stop all) decides what happens to it;
 2. records each client's traffic into the session folder (the workflows no longer record it), until the apps exit;
 3. asks the operator once whether to start the workflows; declined, nothing is sent and the buttons work as before;
 4. starts them in order (FIP, then VrForaging), each after the previous one replied. A workflow that fails to start
@@ -17,10 +18,10 @@ apps are stopped, and the original error is raised.
 import asyncio
 import contextlib
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 import sprig
 from aind_behavior_vr_foraging.protocol import VrForagingProtocol
@@ -29,6 +30,8 @@ from clabe import ui
 from clabe.workflow import concurrently
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 #: Seconds to wait for every workflow's server to answer after the apps are launched.
 CONNECT_DEADLINE_S = 60.0
@@ -39,8 +42,8 @@ _STOP_TIMEOUT_S = 10.0
 
 VR_FORAGING_ADDRESS = "zmq://localhost:5600"
 FIP_ADDRESS = "zmq://localhost:5610"
-# Longer than the workflows wait for their experiment to start (VrForaging 60 s, FIP 30 s), so the workflow's own
-# StartTimedOut arrives before the client gives up.
+# The workflows give up on a start after 60 s (VrForaging) and 30 s (FIP) and reply StartTimedOut. The client waits
+# twice as long, so that reply always arrives before the client times out.
 _VR_FORAGING_START_TIMEOUT_S = 120.0
 _FIP_START_TIMEOUT_S = 60.0
 
@@ -110,7 +113,6 @@ async def run(
 
     def watched(name: str, app: App) -> Any:
         async def branch() -> Any:  # clabe does not expose the process: its run ending is the process exiting
-            exited[name].clear()
             try:
                 return await app.run_async()
             finally:
@@ -124,7 +126,7 @@ async def run(
     try:
         await asyncio.wait({acquisition, control}, return_when=asyncio.FIRST_COMPLETED)
         if not acquisition.done():
-            control.result()  # raises when a server never answered, or on Stop all
+            control.result()  # raises when a server never answered within the deadline, or on Stop all
         # The recording goes on until the apps exit. Awaited through `wait`: being cancelled here must not cancel the
         # apps before the workflows are sent Stop.
         await asyncio.wait({acquisition})
@@ -150,9 +152,13 @@ class _Controller:
 
     async def connect_and_start(self) -> None:
         deadline = asyncio.get_running_loop().time() + self.deadline_s
-        for workflow in self.workflows:
-            await self._connect(workflow, deadline)
+        for workflow in list(self.workflows):
+            if not await self._connect(workflow, deadline):
+                self.workflows.remove(workflow)
+        if not self.workflows:
+            return
         names = " then ".join(workflow.name for workflow in self.workflows)
+        # In a thread, as clabe's own prompts are: a prompt still open when the step is cancelled is left to clabe.
         start = await asyncio.to_thread(
             ui.confirm,
             f"Start {names} now? Otherwise, press their Start buttons when ready.",
@@ -163,42 +169,66 @@ class _Controller:
             for workflow in self.workflows:
                 await self._start(workflow)
 
-    async def _connect(self, workflow: Workflow, deadline: float) -> None:
-        """Connects to the workflow's server and records it, trying until it answers or ``deadline`` passes."""
+    def _exited(self, workflow: Workflow) -> bool:
+        return self.exited[workflow.app].is_set()
+
+    async def _unless_exited(self, workflow: Workflow, call: Awaitable[T]) -> T | None:
+        """Awaits ``call``; None if the workflow's app exits first (``call`` is then cancelled)."""
+        task = asyncio.ensure_future(call)
+        exit = asyncio.ensure_future(self.exited[workflow.app].wait())
+        try:
+            await asyncio.wait({task, exit}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            exit.cancel()
+            task.cancel()  # no effect once done
+        return task.result() if task.done() and not task.cancelled() else None
+
+    async def _connect(self, workflow: Workflow, deadline: float) -> bool:
+        """Connects to the workflow's server and records it, trying until it answers or ``deadline`` passes.
+
+        False: its app exited first, and the workflow is left to clabe's prompt for the failed app.
+        """
         loop = asyncio.get_running_loop()
         while True:
-            if self.exited[workflow.app].is_set():
-                raise ControlError(f"{workflow.name} exited before its server at {workflow.address} answered.")
             remaining = deadline - loop.time()
             if remaining <= 0:
                 raise ControlError(
                     f"{workflow.name} did not answer at {workflow.address} within {self.deadline_s:g} s."
                 )
             try:
-                client = await sprig.connect(
-                    workflow.address, workflow.protocol, timeout=min(_CONNECT_ATTEMPT_S, remaining)
-                )
-                break
+                attempt = sprig.connect(workflow.address, workflow.protocol, timeout=min(_CONNECT_ATTEMPT_S, remaining))
+                client = await self._unless_exited(workflow, attempt)
             except TimeoutError:
                 continue
+            if client is None:
+                logger.info("%s exited before its server answered; not starting it.", workflow.name)
+                return False
+            break
         client.timeout = workflow.start_timeout_s
         self.clients[workflow.name] = client
         recorder = sprig.Recorder(workflow.recording_root, folder=workflow.name, append=True)
         recorder.attach(client)
         self.recorders.append(recorder)
         logger.info("Connected to %s at %s; recording to %s", workflow.name, workflow.address, recorder.path)
+        return True
 
     async def _start(self, workflow: Workflow) -> None:
-        """Starts ``workflow``, asking the operator what to do while it fails."""
+        """Starts ``workflow``, asking the operator what to do while it fails. Skipped if its app has exited."""
         client = self.clients[workflow.name]
+        start = workflow.protocol.start
         while True:
-            reply = await client.invoke(workflow.protocol.start, workflow.protocol.start.request())
+            if workflow not in self.started:
+                self.started.append(workflow)  # before sending: a Start in flight when the step is cancelled gets Stop
+            reply = await self._unless_exited(workflow, client.invoke(start, start.request()))
+            if reply is None:
+                self.started.remove(workflow)
+                logger.info("%s exited while starting; leaving it to its app's prompt.", workflow.name)
+                return
             if reply.error is None or reply.error.code == "AlreadyRunning":
-                self.started.append(workflow)
                 ui.notify(f"{workflow.name} started.", ui.MessageLevel.SUCCESS)
                 return
             error = reply.error.code + (f" {reply.error.data}" if reply.error.data else "")
-            choice = await asyncio.to_thread(
+            choice = await asyncio.to_thread(  # in a thread, as above
                 ui.pick,
                 f"{workflow.name} did not start: {error} ({reply.error.message}).",
                 [
@@ -212,11 +242,12 @@ class _Controller:
             if choice == RETRY:
                 continue
             if choice == CONTINUE:
+                self.started.remove(workflow)
                 return
             raise ControlError(f"Stopped all after {workflow.name} did not start: {error}")
 
     async def stop_started(self) -> None:
-        """Sends Stop to the started workflows, last started first. Never raises."""
+        """Sends Stop to the workflows started or being started, last first. Never raises."""
         while self.started:
             workflow = self.started.pop()
             stop = workflow.protocol.stop

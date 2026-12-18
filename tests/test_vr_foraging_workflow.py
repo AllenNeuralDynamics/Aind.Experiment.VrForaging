@@ -235,7 +235,7 @@ def test_the_operator_is_asked_once_then_the_workflows_start(harness: Harness, m
     assert run.status is RunStatus.COMPLETED
     assert [question for question in client.asked if question not in NO_UPLOAD] == [client.asked[1]]
     assert served == started
-    assert (harness.launcher.session_directory / "behavior" / "VrForaging" / "rpc.jsonl").exists()
+    assert (harness.launcher.session_directory / "logs" / "sprig" / "VrForaging" / "rpc.jsonl").exists()
 
 
 def test_declining_to_start_leaves_the_workflows_to_their_buttons(harness: Harness, monkeypatch):

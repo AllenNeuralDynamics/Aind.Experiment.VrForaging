@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import sprig
 from aind_behavior_vr_foraging import protocol as vr_protocol
 from aind_physiology_fip import protocol as fip_protocol
 from clabe.workflow import Run, RunStatus, Workflow
@@ -42,9 +43,10 @@ class Rig:
             return await bonsai_control.run(
                 {"behavior": self.vr, "fip": self.fip},
                 [
-                    bonsai_control.fip(self.session_directory, address=self.fip.address),
-                    bonsai_control.vr_foraging(self.session_directory, address=self.vr.address),
+                    bonsai_control.fip(address=self.fip.address),
+                    bonsai_control.vr_foraging(address=self.vr.address),
                 ],
+                self.session_directory,
                 connect_deadline_s=connect_deadline_s,
             )
 
@@ -77,7 +79,7 @@ def test_starts_fip_then_vr_foraging_after_one_question(tmp_path: Path):
     assert run.output("acquire") == {"behavior": "VrForaging", "fip": "Fip"}
 
 
-def test_recordings_land_in_the_modality_folders(tmp_path: Path):
+def test_recordings_land_in_logs_sprig_with_every_request(tmp_path: Path):
     rig = Rig(
         tmp_path,
         fip={"start_errors": [fip_protocol.NotReady()]},
@@ -86,11 +88,22 @@ def test_recordings_land_in_the_modality_folders(tmp_path: Path):
 
     rig.run({START: True, FIP_FAILED: "retry", VR_FAILED: "stop", "acquire.failed": "abort"})
 
-    fip_folder = rig.session_directory / "fib" / "Fip"
-    vr_folder = rig.session_directory / "behavior" / "VrForaging"
+    fip_folder = rig.session_directory / "logs" / "sprig" / "Fip"
+    vr_folder = rig.session_directory / "logs" / "sprig" / "VrForaging"
     assert (fip_folder / "protocol.yml").exists() and (vr_folder / "protocol.yml").exists()
     assert rpc_names(fip_folder) == ["Start", "Start", "Stop"]
     assert rpc_names(vr_folder) == ["Start", "Stop"]
+    assert (fip_folder / "lifecycle.jsonl").exists()  # the channels are recorded too
+
+
+def test_a_second_acquisition_in_the_session_appends_to_its_recording(tmp_path: Path):
+    Rig(tmp_path).run({START: True})
+    run = Rig(tmp_path).run({START: True})  # e.g. the acquisition retried: same session folder, new apps
+
+    assert run.status is RunStatus.COMPLETED
+    recording = sprig.open_recording(tmp_path / "session" / "logs" / "sprig" / "Fip")
+    assert len(recording.runs()) == 2
+    assert rpc_names(recording.path) == ["Start", "Start"]
 
 
 def test_declining_sends_nothing(tmp_path: Path):
@@ -100,7 +113,7 @@ def test_declining_sends_nothing(tmp_path: Path):
 
     assert run.status is RunStatus.COMPLETED
     assert rig.log == []
-    assert (rig.session_directory / "fib" / "Fip" / "protocol.yml").exists()  # still recorded
+    assert (rig.session_directory / "logs" / "sprig" / "Fip" / "protocol.yml").exists()  # still recorded
 
 
 def test_already_running_counts_as_started(tmp_path: Path):
@@ -204,5 +217,5 @@ def test_a_workflow_that_crashes_while_another_starts_is_not_started(tmp_path: P
 
 @pytest.mark.parametrize("make", [bonsai_control.vr_foraging, bonsai_control.fip])
 def test_start_waits_longer_than_the_workflow(make):
-    workflow = make(Path("session"))
+    workflow = make()
     assert workflow.start_timeout_s == {"VrForaging": 120, "Fip": 60}[workflow.name]

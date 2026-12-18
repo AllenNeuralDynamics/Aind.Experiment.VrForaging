@@ -1,5 +1,6 @@
 """The FIP-only workflows (acquisition and photobleaching), and FIP's mapper and QC helpers."""
 
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -7,14 +8,17 @@ from typing import Any
 import aind_physiology_fip.data_qc
 import pytest
 from aind_behavior_services.session import Session
+from aind_physiology_fip.protocol import FipProtocol
 from clabe.apps import CommandError
 from clabe.workflow import RunStatus
 
-from experiments import fip
+from experiments import bonsai_control, fip
 
+from ._fake_bonsai import FakeBonsai
 from ._workflow_runner import FakeLauncher, execute, started_steps
 
 TRANSFER = "Would you like to transfer data?"
+START_WORKFLOWS = bonsai_control.START_PROMPT_FIELD
 
 
 class FakeApp:
@@ -52,6 +56,30 @@ def test_fip_session_acquires_then_maps_qcs_and_copies_logs(monkeypatch, launche
     assert client.asked == [TRANSFER]
     assert log == ["fip runs", "mapper", "qc", "transfer test-mouse"]
     assert started_steps(run).index("copy_logs") < started_steps(run).index("transfer")
+
+
+def test_fip_session_starts_fip_when_the_operator_agrees(monkeypatch, launcher: FakeLauncher):
+    served: list[str] = []
+    app = FakeBonsai("Fip", FipProtocol, served)
+    monkeypatch.setattr(fip, "fip_app", lambda launcher, rig, session: app)
+    monkeypatch.setattr(bonsai_control, "fip", partial(bonsai_control.fip, address=app.address))
+    workflow = (
+        fip.fip.variant("test-fip")
+        .replace("session", lambda: Session(subject="test-mouse"))
+        .replace("rig", lambda: "fip-rig")
+        .replace("preflight", lambda: None)
+        .replace("register", lambda: None)
+        .replace("mapper", lambda: None)
+        .replace("qc", lambda: None)
+    )
+
+    run, client = execute(workflow, {START_WORKFLOWS: True, TRANSFER: False}, launcher=launcher)
+
+    assert run.status is RunStatus.COMPLETED
+    assert len(client.asked) == 2 and client.asked[1] == TRANSFER
+    assert served == ["Fip Start"]
+    assert run.output("acquire") == "Fip"
+    assert (launcher.session_directory / "fib" / "Fip" / "rpc.jsonl").exists()
 
 
 def test_photobleaching_runs_the_photobleaching_workflow_with_the_rig_only(monkeypatch, launcher: FakeLauncher):

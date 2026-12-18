@@ -5,7 +5,6 @@ answered as in the launcher.
 """
 
 import json
-import time
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +16,7 @@ from clabe.workflow.events import StepFailed
 
 from experiments import bonsai_control
 
-from ._fake_bonsai import FakeBonsai
+from ._fake_bonsai import FakeBonsai, RequestLog
 from ._workflow_runner import AnsweringClient, execute
 
 START = bonsai_control.START_PROMPT_FIELD
@@ -29,10 +28,11 @@ class Rig:
     """A FIP and a VrForaging fake workflow, and the session folder they record into."""
 
     def __init__(self, tmp_path: Path, **options: dict[str, Any]) -> None:
-        self.log: list[str] = []
+        self.requests = RequestLog()
+        self.log = self.requests.entries
         self.session_directory = tmp_path / "session"
-        self.fip = FakeBonsai("Fip", fip_protocol.FipProtocol, self.log, **options.get("fip", {}))
-        self.vr = FakeBonsai("VrForaging", vr_protocol.VrForagingProtocol, self.log, **options.get("vr", {}))
+        self.fip = FakeBonsai("Fip", fip_protocol.FipProtocol, self.requests, **options.get("fip", {}))
+        self.vr = FakeBonsai("VrForaging", vr_protocol.VrForagingProtocol, self.requests, **options.get("vr", {}))
 
     def workflow(self, *, connect_deadline_s: float = bonsai_control.CONNECT_DEADLINE_S) -> Workflow:
         workflow = Workflow("test-control")
@@ -90,11 +90,11 @@ def test_recordings_land_in_the_modality_folders(tmp_path: Path):
     vr_folder = rig.session_directory / "behavior" / "VrForaging"
     assert (fip_folder / "protocol.yml").exists() and (vr_folder / "protocol.yml").exists()
     assert rpc_names(fip_folder) == ["Start", "Start", "Stop"]
-    assert rpc_names(vr_folder) == ["Start"]
+    assert rpc_names(vr_folder) == ["Start", "Stop"]
 
 
 def test_declining_sends_nothing(tmp_path: Path):
-    rig = Rig(tmp_path)
+    rig = Rig(tmp_path, fip={"lifetime": 1}, vr={"lifetime": 1})
 
     run = rig.run({START: False})
 
@@ -138,23 +138,38 @@ def test_stop_all_after_vr_foraging_times_out_stops_fip(tmp_path: Path):
 
     assert run.status is RunStatus.FAILED
     assert any("StartTimedOut" in question and "60" in question for question in rig.asked)
-    assert rig.log == ["Fip Start", "VrForaging Start", "Fip Stop"]
+    # VrForaging is sent Stop too: a start that timed out may have left it half started.
+    assert rig.log == ["Fip Start", "VrForaging Start", "VrForaging Stop", "Fip Stop"]
     assert "Stopped all after VrForaging did not start" in failure(run)
 
 
-def test_cancelling_stops_the_started_workflows_last_first(tmp_path: Path):
-    rig = Rig(tmp_path, fip={"lifetime": 30}, vr={"lifetime": 30})
+def cancel_once(rig: Rig, request: str) -> Run:
+    """Runs the workflow, agreeing to start, and aborts it once a fake received ``request``."""
     run = Run(rig.workflow())
     AnsweringClient(run, {START: True})
     run.start()
-    deadline = time.monotonic() + 20
-    while len(rig.log) < 2 and time.monotonic() < deadline:
-        time.sleep(0.05)
-
+    assert rig.requests.wait_for(request)
     run.abort("operator cancelled")
+    assert run.wait(30)
+    return run
 
-    assert run.wait(30) and run.status is RunStatus.ABORTED
+
+def test_cancelling_stops_the_started_workflows_last_first(tmp_path: Path):
+    rig = Rig(tmp_path, fip={"session_s": 30}, vr={"session_s": 30})
+
+    run = cancel_once(rig, "VrForaging Start")
+
+    assert run.status is RunStatus.ABORTED
     assert rig.log == ["Fip Start", "VrForaging Start", "VrForaging Stop", "Fip Stop"]
+
+
+def test_cancelling_during_a_slow_start_stops_that_workflow(tmp_path: Path):
+    rig = Rig(tmp_path, fip={"start_delay": 30})
+
+    run = cancel_once(rig, "Fip Start")
+
+    assert run.status is RunStatus.ABORTED
+    assert rig.log == ["Fip Start", "Fip Stop"]
 
 
 def test_a_server_that_never_answers_fails_after_the_deadline(tmp_path: Path):
@@ -167,12 +182,24 @@ def test_a_server_that_never_answers_fails_after_the_deadline(tmp_path: Path):
     assert rig.log == []
 
 
-def test_a_workflow_that_exits_fails_before_the_deadline(tmp_path: Path):
-    rig = Rig(tmp_path, fip={"serves": False, "lifetime": 0}, vr={"lifetime": 30})
+def test_a_workflow_that_crashes_before_answering_is_left_to_its_app_prompt(tmp_path: Path):
+    rig = Rig(tmp_path, fip={"serves": False, "crash_after": 0})
 
-    run = rig.run({"acquire.failed": "abort"})  # the 60 s deadline would outlast the test's timeout
+    run = rig.run({"acquire.fip.failed": "skip", START: True})
 
-    assert "Fip exited before its server" in failure(run)
+    assert run.status is RunStatus.COMPLETED
+    assert run.output("acquire") == {"behavior": "VrForaging", "fip": None}
+    assert rig.log == ["VrForaging Start"]
+
+
+def test_a_workflow_that_crashes_while_another_starts_is_not_started(tmp_path: Path):
+    rig = Rig(tmp_path, fip={"start_delay": 3}, vr={"crash_after": 1.5})
+
+    run = rig.run({START: True, "acquire.behavior.failed": "skip"})
+
+    assert run.status is RunStatus.COMPLETED
+    assert run.output("acquire") == {"behavior": None, "fip": "Fip"}
+    assert rig.log == ["Fip Start"]
 
 
 @pytest.mark.parametrize("make", [bonsai_control.vr_foraging, bonsai_control.fip])

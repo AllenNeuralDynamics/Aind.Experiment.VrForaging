@@ -92,7 +92,9 @@ is already running counts as started. If one does not start (e.g. FIP's cameras 
 out), the launcher shows why and offers **Retry start** (send Start again), **Continue without starting it** (press
 its Start button yourself; the next workflow is still started) or **Stop all** (send Stop to whatever started,
 VrForaging then FIP, and fail the acquisition, which then offers Retry or Abort). If the acquisition fails or is
-cancelled while a workflow runs, it is sent Stop before the apps are closed. The launcher records every message it
+cancelled while a workflow runs, it is sent Stop before the apps are closed. A workflow whose app exits (crashes) is left to clabe's
+prompt for that app; one relaunched through clabe's **Retry <app>** is not started or recorded by the launcher, so
+press its Start button. The launcher records every message it
 exchanges with the workflows, until they exit, in `behavior/VrForaging/` and `fib/Fip/` of the session folder
 (`rpc.jsonl`, with the `protocol.yml` that explains it); the workflows themselves no longer record them.
 

@@ -35,8 +35,8 @@ amount of glue code:
   - `recover_session.py` — loads a session from its directory, then reuses the VrForaging steps that run after the
     session.
   - `fip.py` — FIP's rig library, app, mapper and QC, and the FIP-only workflows.
-  - `bonsai_control.py` — starts and stops the VrForaging and FIP workflows over their
-    sprig protocols, and records that traffic.
+  - `bonsai_control.py` — starts and stops the VrForaging and FIP workflows over their sprig protocols, and records
+    that traffic.
   - `olfactometer.py` — olfactometer calibration and its recovery.
   - `common.py` (logs, data transfer), `vr_foraging_helpers.py`, `curriculum_helpers.py`.
 - **`main.py`** — the workflow registry. It imports the clabe `Workflow`s so
@@ -85,20 +85,12 @@ and `uv run clabe list` to list the workflows and their steps.
 
 ### Starting the workflows from the launcher
 
-Once the Bonsai workflows are up (`vr-foraging`, `vr-foraging-fip` and `fip`), the launcher waits for their
-protocol servers to answer (up to 60 s) and asks once whether to start them. Declined, nothing is sent: press each
-workflow's Start button as before. Accepted, it starts FIP first and, once FIP replied, VrForaging. A workflow that
-is already running counts as started. If one does not start (e.g. FIP's cameras are not ready, or a start timed
-out), the launcher shows why and offers **Retry start** (send Start again), **Continue without starting it** (press
-its Start button yourself; the next workflow is still started) or **Stop all** (send Stop to whatever started,
-VrForaging then FIP, and fail the acquisition, which then offers Retry or Abort). If the acquisition fails or is
-cancelled while a workflow runs, it is sent Stop before the apps are closed. A workflow whose app exits (crashes) is left to clabe's
-prompt for that app; one relaunched through clabe's **Retry <app>** is not started or recorded by the launcher, so
-press its Start button. The launcher records every message it
-exchanges with each workflow (requests, replies, heartbeats and events), until the acquisition ends, in
-`logs/sprig/<protocol>/` of the session folder (`logs/sprig/VrForaging/`, `logs/sprig/Fip/`: `rpc.jsonl` and one file
-per channel, with the `protocol.yml` that explains them). A retried acquisition appends a run to the same recording;
-the workflows themselves no longer record these messages.
+Once the Bonsai workflows are up (`vr-foraging`, `vr-foraging-fip` and `fip`), the launcher waits up to 60 s for
+their protocol servers to answer, then asks once whether to start them. Declined, nothing is sent: press each
+workflow's Start button as before. Accepted, it starts FIP, waits 5 s after FIP is running, then starts VrForaging.
+If a Start fails, the acquisition fails and clabe offers Retry or Abort. If the acquisition fails or is cancelled, the
+workflows that were sent Start are sent Stop before the apps close. Every message exchanged with each workflow is
+recorded in `behavior/Logs/sprig/<protocol>/` of the session folder, which is uploaded with the session.
 
 ## Testing changes
 

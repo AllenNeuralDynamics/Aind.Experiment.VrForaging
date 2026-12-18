@@ -92,10 +92,8 @@ fip.step(steps.register())
 # Irreversible: once the session is recorded, going back must not record it again. A failed one can be retried.
 @fip.step(irreversible=True, cancellable=True)
 async def acquire(launcher: Launcher, session: Session, rig: AindPhysioFipRig) -> CommandResult | None:
-    """Runs FIP and starts it when the operator agrees. None: the operator continued without it after it failed."""
-    apps = await bonsai_control.run(
-        {"fip": fip_app(launcher, rig, session)}, [bonsai_control.fip()], launcher.session_directory
-    )
+    """Runs FIP and offers to start it. None: the operator continued without it after it failed."""
+    apps = await bonsai_control.run(launcher, {"fip": fip_app(launcher, rig, session)})
     return apps["fip"]
 
 

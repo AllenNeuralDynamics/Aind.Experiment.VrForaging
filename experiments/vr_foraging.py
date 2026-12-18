@@ -199,15 +199,13 @@ async def acquire(
     task: AindVrForagingTaskLogic,
     fip_rig: AindPhysioFipRig | None,
 ) -> dict[str, Any]:
-    """Runs VrForaging, and FIP alongside when it records, and starts them (FIP first) when the operator agrees; if
-    either fails, Retry or Abort."""
+    """Runs VrForaging, and FIP alongside when it records, and offers to start them (FIP first); if either fails,
+    Retry or Abort."""
     apps = {"behavior": behavior_app(launcher, positioned_rig, session, task)}
-    workflows = [bonsai_control.vr_foraging()]
     if fip_rig is not None:
         apps["fip"] = fip.fip_app(launcher, fip_rig, session)
-        workflows.insert(0, bonsai_control.fip())
     irreversible()
-    return await bonsai_control.run(apps, workflows, launcher.session_directory)
+    return await bonsai_control.run(launcher, apps)
 
 
 # After the session ------------------------------------------------------------------------------------------------

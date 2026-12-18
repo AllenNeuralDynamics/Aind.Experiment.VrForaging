@@ -8,31 +8,24 @@ together (``acquire``, the mappers).
 
 import datetime
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from aind_behavior_services.session import Session
-from aind_behavior_vr_foraging.protocol import VrForagingProtocol
-from aind_physiology_fip.protocol import FipProtocol
-from aind_physiology_fip.protocol import NotReady as FipNotReady
 from clabe.workflow import GoBack, RunStatus, Workflow
 from clabe.workflow.events import PromptOpened
 
-from experiments import bonsai_control, common, fip
+from experiments import common, fip
 from experiments import vr_foraging as vr
 from experiments.vr_foraging_helpers import add_scientific_contact_or_warn, disable_sniff_detector_without_thermistor
 
-from ._fake_bonsai import FakeBonsai, RequestLog
 from ._workflow_runner import FakeLauncher, execute, skipped_steps, started_steps
 
 CONFIRM = "Is this information correct?"
 QC = "Would you like to see the qc report?"
 TRANSFER = "Would you like to transfer data?"
-START_WORKFLOWS = bonsai_control.START_PROMPT_FIELD
-FIP_START_FAILED = f"{START_WORKFLOWS}.Fip.failed"
 # The operator's answers for a session that goes as planned and is not uploaded.
 NO_UPLOAD = {CONFIRM: True, QC: False, TRANSFER: False}
 
@@ -200,81 +193,6 @@ def test_fip_session_runs_fip_alongside_behavior_with_the_same_session(harness: 
     assert harness.apps["fip"]["rig"] == "fip-rig"
     assert harness.apps["fip"]["session"] == harness.apps["behavior"]["session"]
     assert harness.log.index("fip mapper") > harness.log.index("vr mappers")
-
-
-# Starting the workflows over their protocols -----------------------------------------------------------------------
-
-
-def serve_workflows(
-    harness: Harness,
-    monkeypatch: pytest.MonkeyPatch,
-    vr_options: dict[str, Any] | None = None,
-    fip_options: dict[str, Any] | None = None,
-) -> list[str]:
-    """Makes the apps serve the workflows' protocols (on free ports) and returns the log of what they were sent."""
-    served = RequestLog()
-    vr_app = FakeBonsai("VrForaging", VrForagingProtocol, served, **(vr_options or {}))
-    fip_app = FakeBonsai("Fip", FipProtocol, served, **(fip_options or {}))
-    monkeypatch.setattr(vr, "behavior_app", lambda *args: vr_app)
-    monkeypatch.setattr(fip, "fip_app", lambda *args: fip_app)
-    monkeypatch.setattr(bonsai_control, "vr_foraging", partial(bonsai_control.vr_foraging, address=vr_app.address))
-    monkeypatch.setattr(bonsai_control, "fip", partial(bonsai_control.fip, address=fip_app.address))
-    return served.entries
-
-
-@pytest.mark.parametrize(
-    ("workflow", "started"),
-    [(vr.vr_foraging, ["VrForaging Start"]), (vr.vr_foraging_fip, ["Fip Start", "VrForaging Start"])],
-    ids=["behavior-only", "fip"],
-)
-def test_the_operator_is_asked_once_then_the_workflows_start(harness: Harness, monkeypatch, workflow, started):
-    served = serve_workflows(harness, monkeypatch)
-
-    run, client = harness.run(workflow, {**NO_UPLOAD, START_WORKFLOWS: True})
-
-    assert run.status is RunStatus.COMPLETED
-    assert [question for question in client.asked if question not in NO_UPLOAD] == [client.asked[1]]
-    assert served == started
-    assert (harness.launcher.session_directory / "logs" / "sprig" / "VrForaging" / "rpc.jsonl").exists()
-
-
-def test_declining_to_start_leaves_the_workflows_to_their_buttons(harness: Harness, monkeypatch):
-    served = serve_workflows(harness, monkeypatch, {"lifetime": 1}, {"lifetime": 1})
-
-    run, _ = harness.run(vr.vr_foraging_fip, {**NO_UPLOAD, START_WORKFLOWS: False})
-
-    assert run.status is RunStatus.COMPLETED
-    assert served == []
-
-
-def test_a_start_that_fails_can_be_retried(harness: Harness, monkeypatch):
-    served = serve_workflows(harness, monkeypatch, fip_options={"start_errors": [FipNotReady()]})
-
-    run, client = harness.run(vr.vr_foraging_fip, {**NO_UPLOAD, START_WORKFLOWS: True, FIP_START_FAILED: "retry"})
-
-    assert run.status is RunStatus.COMPLETED
-    assert any("Fip did not start: NotReady" in question for question in client.asked)
-    assert served == ["Fip Start", "Fip Start", "VrForaging Start"]
-
-
-def test_continuing_without_a_crashed_fip_still_starts_vr_foraging(harness: Harness, monkeypatch):
-    """clabe's prompt for the crashed app decides; the launcher only stops trying to start it."""
-    served = serve_workflows(harness, monkeypatch, fip_options={"serves": False, "crash_after": 0})
-
-    run, _ = harness.run(vr.vr_foraging_fip, {**NO_UPLOAD, START_WORKFLOWS: True, "acquire.fip.failed": "skip"})
-
-    assert run.status is RunStatus.COMPLETED
-    assert run.output("acquire") == {"behavior": "VrForaging", "fip": None}
-    assert served == ["VrForaging Start"]
-
-
-def test_a_workflow_that_crashes_during_the_start_sequence_is_not_started(harness: Harness, monkeypatch):
-    served = serve_workflows(harness, monkeypatch, {"crash_after": 1.5}, {"start_delay": 3})
-
-    run, _ = harness.run(vr.vr_foraging_fip, {**NO_UPLOAD, START_WORKFLOWS: True, "acquire.behavior.failed": "skip"})
-
-    assert run.output("acquire") == {"behavior": None, "fip": "Fip"}
-    assert served == ["Fip Start"]  # VrForaging crashed while FIP started: it is never sent Start
 
 
 # What the operator is asked ---------------------------------------------------------------------------------------

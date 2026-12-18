@@ -2,7 +2,8 @@
 
 `run` launches the apps side by side, as clabe's `concurrently` branches, and next to them:
 
-1. waits for every workflow's protocol server to answer, up to `CONNECT_TIMEOUT_S`;
+1. waits for every workflow's protocol server to answer, up to `CONNECT_TIMEOUT_S`. If one does not, it warns and
+   leaves the workflows to their Start buttons;
 2. asks once whether to start them. Declined, nothing is sent: the operator presses the Start buttons;
 3. starts FIP, waits `FIP_TO_BEHAVIOR_DELAY_S` after its reply, then starts VrForaging. A Start that fails raises, so
    clabe offers Retry / Abort for the acquisition.
@@ -60,7 +61,12 @@ async def run(launcher: Launcher, apps: Mapping[str, AindBehaviorServicesBonsaiA
             try:
                 client = await sprig.connect(ADDRESS, protocol, timeout=remaining)
             except TimeoutError:
-                raise TimeoutError(f"{protocol.__name__} did not answer within {CONNECT_TIMEOUT_S} s") from None
+                # Not a reason to stop the session (e.g. the operator chose to continue without a crashed app).
+                ui.notify(
+                    f"{protocol.__name__} did not answer within {CONNECT_TIMEOUT_S} s; press the Start buttons instead.",
+                    ui.MessageLevel.WARNING,
+                )
+                return
             client.timeout = START_TIMEOUT_S
             connected.append((protocol, client))
             recorder = sprig.Recorder(recordings, append=True)
@@ -95,6 +101,8 @@ async def run(launcher: Launcher, apps: Mapping[str, AindBehaviorServicesBonsaiA
         await asyncio.wait({acquisition})
         return acquisition.result()
     except BaseException:
+        control.cancel()  # so no Start goes out while the others are sent Stop
+        await asyncio.wait({control})
         for protocol, client in reversed(started):
             await stop(protocol, client)
         raise
@@ -103,7 +111,8 @@ async def run(launcher: Launcher, apps: Mapping[str, AindBehaviorServicesBonsaiA
         acquisition.cancel()
         await asyncio.wait({control, acquisition})
         for recorder in recorders:
-            await recorder.close()
+            with contextlib.suppress(Exception):
+                await recorder.close()
         for _, client in connected:
             with contextlib.suppress(Exception):
                 await client.close()
@@ -116,5 +125,5 @@ async def stop(protocol: type[sprig.BaseProtocol], client: sprig.Client) -> None
     except Exception:
         logger.exception("Could not send Stop to %s", client.manifest.protocol)
         return
-    if reply.error is not None:
+    if reply.error is not None and reply.error.code != "NotRunning":
         logger.warning("%s did not stop: %s %s", client.manifest.protocol, reply.error.code, reply.error.message)

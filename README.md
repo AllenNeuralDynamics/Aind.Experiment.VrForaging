@@ -86,7 +86,8 @@ and `uv run clabe list` to list the workflows and their steps.
 ### Starting the workflows from the launcher
 
 Once the Bonsai workflows are up (`vr-foraging`, `vr-foraging-fip` and `fip`), the launcher waits up to 60 s for
-their protocol servers to answer, then asks once whether to start them. Declined, nothing is sent: press each
+their protocol servers to answer (if one does not, it warns and leaves the Start buttons to you), then asks once
+whether to start them. Declined, nothing is sent: press each
 workflow's Start button as before. Accepted, it starts FIP, waits 5 s after FIP is running, then starts VrForaging.
 If a Start fails, the acquisition fails and clabe offers Retry or Abort. If the acquisition fails or is cancelled, the
 workflows that were sent Start are sent Stop before the apps close. Every message exchanged with each workflow is

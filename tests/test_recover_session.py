@@ -186,7 +186,6 @@ def test_adds_the_found_open_ephys_folder_to_the_session_and_maps_it(
         {
             CHOOSE_DIRECTORY: str(session_directory),
             REPROCESS: True,
-            END_TIME: "2026-11-25T12:30:00Z",
             QC: False,
             TRANSFER: False,
         }

@@ -25,7 +25,7 @@ wheels = [
 
 [[package]]
 name = "aind-behavior-device-olfactometer"
-version = "0.2.2"
+version = "0.3.1"
 source = { editable = "Aind.Behavior.Device.Olfactometer" }
 dependencies = [
     { name = "aind-behavior-services" },
@@ -336,7 +336,7 @@ dev = [
 
 [[package]]
 name = "aind-physiology-fip"
-version = "0.5.3"
+version = "0.5.4"
 source = { editable = "Aind.Physiology.Fip/src/packages/aind_physiology_fip" }
 dependencies = [
     { name = "aind-behavior-services" },

@@ -8,24 +8,29 @@ together (``acquire``, the mappers).
 
 import datetime
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from aind_behavior_services.session import Session
+from aind_behavior_vr_foraging.protocol import VrForagingProtocol
+from aind_physiology_fip.protocol import FipProtocol
 from clabe.workflow import GoBack, RunStatus, Workflow
 from clabe.workflow.events import PromptOpened
 
-from experiments import common, fip
+from experiments import bonsai_control, common, fip
 from experiments import vr_foraging as vr
 from experiments.vr_foraging_helpers import add_scientific_contact_or_warn, disable_sniff_detector_without_thermistor
 
+from ._fake_bonsai import FakeBonsai
 from ._workflow_runner import FakeLauncher, execute, skipped_steps, started_steps
 
 CONFIRM = "Is this information correct?"
 QC = "Would you like to see the qc report?"
 TRANSFER = "Would you like to transfer data?"
+START_WORKFLOWS = bonsai_control.START_PROMPT_FIELD
 # The operator's answers for a session that goes as planned and is not uploaded.
 NO_UPLOAD = {CONFIRM: True, QC: False, TRANSFER: False}
 
@@ -193,6 +198,46 @@ def test_fip_session_runs_fip_alongside_behavior_with_the_same_session(harness: 
     assert harness.apps["fip"]["rig"] == "fip-rig"
     assert harness.apps["fip"]["session"] == harness.apps["behavior"]["session"]
     assert harness.log.index("fip mapper") > harness.log.index("vr mappers")
+
+
+# Starting the workflows over their protocols -----------------------------------------------------------------------
+
+
+def serve_workflows(harness: Harness, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Makes the apps serve the workflows' protocols (on free ports) and returns the log of what they were sent."""
+    served: list[str] = []
+    vr_app = FakeBonsai("VrForaging", VrForagingProtocol, served)
+    fip_app = FakeBonsai("Fip", FipProtocol, served)
+    monkeypatch.setattr(vr, "behavior_app", lambda *args: vr_app)
+    monkeypatch.setattr(fip, "fip_app", lambda *args: fip_app)
+    monkeypatch.setattr(bonsai_control, "vr_foraging", partial(bonsai_control.vr_foraging, address=vr_app.address))
+    monkeypatch.setattr(bonsai_control, "fip", partial(bonsai_control.fip, address=fip_app.address))
+    return served
+
+
+@pytest.mark.parametrize(
+    ("workflow", "started"),
+    [(vr.vr_foraging, ["VrForaging Start"]), (vr.vr_foraging_fip, ["Fip Start", "VrForaging Start"])],
+    ids=["behavior-only", "fip"],
+)
+def test_the_operator_is_asked_once_then_the_workflows_start(harness: Harness, monkeypatch, workflow, started):
+    served = serve_workflows(harness, monkeypatch)
+
+    run, client = harness.run(workflow, {**NO_UPLOAD, START_WORKFLOWS: True})
+
+    assert run.status is RunStatus.COMPLETED
+    assert [question for question in client.asked if question not in NO_UPLOAD] == [client.asked[1]]
+    assert served == started
+    assert (harness.launcher.session_directory / "behavior" / "VrForaging" / "rpc.jsonl").exists()
+
+
+def test_declining_to_start_leaves_the_workflows_to_their_buttons(harness: Harness, monkeypatch):
+    served = serve_workflows(harness, monkeypatch)
+
+    run, _ = harness.run(vr.vr_foraging_fip, {**NO_UPLOAD, START_WORKFLOWS: False})
+
+    assert run.status is RunStatus.COMPLETED
+    assert served == []
 
 
 # What the operator is asked ---------------------------------------------------------------------------------------

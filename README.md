@@ -35,6 +35,8 @@ amount of glue code:
   - `recover_session.py` — loads a session from its directory, then reuses the VrForaging steps that run after the
     session.
   - `fip.py` — FIP's rig library, app, mapper and QC, and the FIP-only workflows.
+  - `bonsai_control.py` — starts and stops the VrForaging and FIP workflows over their
+    sprig protocols, and records that traffic.
   - `olfactometer.py` — olfactometer calibration and its recovery.
   - `common.py` (logs, data transfer), `vr_foraging_helpers.py`, `curriculum_helpers.py`.
 - **`main.py`** — the workflow registry. It imports the clabe `Workflow`s so
@@ -80,6 +82,19 @@ uv run clabe run --experiment-name vr-foraging-fip    # or name it
 The run is also served at <http://localhost:8090>, to follow or answer from a browser. You can also pass any `clabe`
 flags (e.g. `--frontend`, `--debug-mode`, `--no-serve`). Run `uv run clabe run --help` to see all available options,
 and `uv run clabe list` to list the workflows and their steps.
+
+### Starting the workflows from the launcher
+
+Once the Bonsai workflows are up (`vr-foraging`, `vr-foraging-fip` and `fip`), the launcher waits for their
+protocol servers to answer (up to 60 s) and asks once whether to start them. Declined, nothing is sent: press each
+workflow's Start button as before. Accepted, it starts FIP first and, once FIP replied, VrForaging. A workflow that
+is already running counts as started. If one does not start (e.g. FIP's cameras are not ready, or a start timed
+out), the launcher shows why and offers **Retry start** (send Start again), **Continue without starting it** (press
+its Start button yourself; the next workflow is still started) or **Stop all** (send Stop to whatever started,
+VrForaging then FIP, and fail the acquisition, which then offers Retry or Abort). If the acquisition fails or is
+cancelled while a workflow runs, it is sent Stop before the apps are closed. The launcher records every message it
+exchanges with the workflows, until they exit, in `behavior/VrForaging/` and `fib/Fip/` of the session folder
+(`rpc.jsonl`, with the `protocol.yml` that explains it); the workflows themselves no longer record them.
 
 ## Testing changes
 

@@ -14,6 +14,7 @@ from clabe.stores import Kind
 from clabe.workflow import Workflow
 from contraqctor.qc.results import RESULTS_FOLDER, render_report
 
+from . import bonsai_control
 from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, qc_report, run_data_transfer
 
 logger = logging.getLogger(__name__)
@@ -97,8 +98,12 @@ fip.step(steps.register())
 
 # Irreversible: once the session is recorded, going back must not record it again. A failed one can be retried.
 @fip.step(irreversible=True, cancellable=True)
-async def acquire(launcher: Launcher, session: Session, rig: AindPhysioFipRig) -> CommandResult:
-    return await fip_app(launcher, rig, session).run_async()
+async def acquire(launcher: Launcher, session: Session, rig: AindPhysioFipRig) -> CommandResult | None:
+    """Runs FIP and starts it when the operator agrees. None: the operator continued without it after it failed."""
+    apps = await bonsai_control.run(
+        {"fip": fip_app(launcher, rig, session)}, [bonsai_control.fip(launcher.session_directory)]
+    )
+    return apps["fip"]
 
 
 @fip.step(title="FIP mapper")

@@ -95,8 +95,10 @@ VrForaging then FIP, and fail the acquisition, which then offers Retry or Abort)
 cancelled while a workflow runs, it is sent Stop before the apps are closed. A workflow whose app exits (crashes) is left to clabe's
 prompt for that app; one relaunched through clabe's **Retry <app>** is not started or recorded by the launcher, so
 press its Start button. The launcher records every message it
-exchanges with the workflows, until they exit, in `behavior/VrForaging/` and `fib/Fip/` of the session folder
-(`rpc.jsonl`, with the `protocol.yml` that explains it); the workflows themselves no longer record them.
+exchanges with each workflow (requests, replies, heartbeats and events), until the acquisition ends, in
+`logs/sprig/<protocol>/` of the session folder (`logs/sprig/VrForaging/`, `logs/sprig/Fip/`: `rpc.jsonl` and one file
+per channel, with the `protocol.yml` that explains them). A retried acquisition appends a run to the same recording;
+the workflows themselves no longer record these messages.
 
 ## Testing changes
 

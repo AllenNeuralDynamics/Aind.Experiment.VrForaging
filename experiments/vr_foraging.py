@@ -202,12 +202,12 @@ async def acquire(
     """Runs VrForaging, and FIP alongside when it records, and starts them (FIP first) when the operator agrees; if
     either fails, Retry or Abort."""
     apps = {"behavior": behavior_app(launcher, positioned_rig, session, task)}
-    workflows = [bonsai_control.vr_foraging(launcher.session_directory)]
+    workflows = [bonsai_control.vr_foraging()]
     if fip_rig is not None:
         apps["fip"] = fip.fip_app(launcher, fip_rig, session)
-        workflows.insert(0, bonsai_control.fip(launcher.session_directory))
+        workflows.insert(0, bonsai_control.fip())
     irreversible()
-    return await bonsai_control.run(apps, workflows)
+    return await bonsai_control.run(apps, workflows, launcher.session_directory)
 
 
 # After the session ------------------------------------------------------------------------------------------------

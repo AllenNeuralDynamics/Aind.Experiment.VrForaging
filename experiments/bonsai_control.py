@@ -5,7 +5,8 @@ next to them, a controller that:
 
 1. waits for each workflow's server to answer. A workflow whose Bonsai process exits is dropped: clabe's own prompt
    for the failed app (Retry / Continue without / Stop all) decides what happens to it;
-2. records each client's traffic into the session folder (the workflows no longer record it), until the apps exit;
+2. records everything each client sends and receives (requests, replies, heartbeats, events) under
+   ``<session>/logs/sprig/<protocol>``, until it ends (the workflows no longer record it);
 3. asks the operator once whether to start the workflows; declined, nothing is sent and the buttons work as before;
 4. starts them in order (FIP, then VrForaging), each after the previous one replied. A workflow that fails to start
    goes to the operator: Retry start, Continue without starting it (the operator presses its button), or Stop all
@@ -60,11 +61,10 @@ class Workflow:
     """A sprig-enabled Bonsai workflow the launcher controls.
 
     Attributes:
-        name: What the operator reads, and the recording's folder name.
+        name: What the operator reads.
         app: The name of the app (its `concurrently` branch) that runs this workflow.
         protocol: The generated sprig protocol class.
         address: Where its server listens (``zmq://host:rpc_port``).
-        recording_root: The folder the recording goes in, as ``<recording_root>/<name>``.
         start_timeout_s: Seconds to wait for the reply to Start.
     """
 
@@ -72,28 +72,25 @@ class Workflow:
     app: str
     protocol: type[sprig.BaseProtocol]
     address: str
-    recording_root: Path
     start_timeout_s: float
 
 
-def vr_foraging(session_directory: Path, app: str = "behavior", address: str = VR_FORAGING_ADDRESS) -> Workflow:
+def vr_foraging(app: str = "behavior", address: str = VR_FORAGING_ADDRESS) -> Workflow:
     return Workflow(
         name="VrForaging",
         app=app,
         protocol=VrForagingProtocol,
         address=address,
-        recording_root=session_directory / "behavior",
         start_timeout_s=_VR_FORAGING_START_TIMEOUT_S,
     )
 
 
-def fip(session_directory: Path, app: str = "fip", address: str = FIP_ADDRESS) -> Workflow:
+def fip(app: str = "fip", address: str = FIP_ADDRESS) -> Workflow:
     return Workflow(
         name="Fip",
         app=app,
         protocol=FipProtocol,
         address=address,
-        recording_root=session_directory / "fib",
         start_timeout_s=_FIP_START_TIMEOUT_S,
     )
 
@@ -102,10 +99,21 @@ class ControlError(RuntimeError):
     """A workflow could not be controlled: its server never answered, or the operator stopped everything."""
 
 
+def recordings(session_directory: Path) -> Path:
+    """Where the protocol messages of a session are recorded, one folder per protocol."""
+    return session_directory / "logs" / "sprig"
+
+
 async def run(
-    apps: Mapping[str, App], workflows: Sequence[Workflow], *, connect_deadline_s: float = CONNECT_DEADLINE_S
+    apps: Mapping[str, App],
+    workflows: Sequence[Workflow],
+    session_directory: Path,
+    *,
+    connect_deadline_s: float = CONNECT_DEADLINE_S,
 ) -> dict[str, Any]:
     """Runs ``apps`` side by side, starting ``workflows`` in the order given; returns the apps' results by name.
+
+    The messages exchanged with each workflow are recorded under `recordings(session_directory)`.
 
     It ends when the apps end. Each workflow's ``app`` must be one of ``apps``.
     """
@@ -120,7 +128,7 @@ async def run(
 
         return branch
 
-    controller = _Controller(workflows, exited, connect_deadline_s)
+    controller = _Controller(workflows, exited, recordings(session_directory), connect_deadline_s)
     acquisition = asyncio.ensure_future(concurrently(**{name: watched(name, app) for name, app in apps.items()}))
     control = asyncio.ensure_future(controller.connect_and_start())
     try:
@@ -142,9 +150,12 @@ async def run(
 
 
 class _Controller:
-    def __init__(self, workflows: Sequence[Workflow], exited: Mapping[str, asyncio.Event], deadline_s: float) -> None:
+    def __init__(
+        self, workflows: Sequence[Workflow], exited: Mapping[str, asyncio.Event], recordings: Path, deadline_s: float
+    ) -> None:
         self.workflows = list(workflows)
         self.exited = exited
+        self.recordings = recordings
         self.deadline_s = deadline_s
         self.clients: dict[str, sprig.Client] = {}
         self.recorders: list[sprig.Recorder] = []
@@ -206,7 +217,8 @@ class _Controller:
             break
         client.timeout = workflow.start_timeout_s
         self.clients[workflow.name] = client
-        recorder = sprig.Recorder(workflow.recording_root, folder=workflow.name, append=True)
+        # Named after the protocol. Appending: a retried acquisition adds a run to the same session's recording.
+        recorder = sprig.Recorder(self.recordings, append=True)
         recorder.attach(client)
         self.recorders.append(recorder)
         logger.info("Connected to %s at %s; recording to %s", workflow.name, workflow.address, recorder.path)

@@ -94,7 +94,7 @@ fip.step(steps.register())
 async def acquire(launcher: Launcher, session: Session, rig: AindPhysioFipRig) -> CommandResult | None:
     """Runs FIP and starts it when the operator agrees. None: the operator continued without it after it failed."""
     apps = await bonsai_control.run(
-        {"fip": fip_app(launcher, rig, session)}, [bonsai_control.fip(launcher.session_directory)]
+        {"fip": fip_app(launcher, rig, session)}, [bonsai_control.fip()], launcher.session_directory
     )
     return apps["fip"]
 

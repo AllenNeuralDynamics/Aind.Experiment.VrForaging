@@ -80,7 +80,7 @@ def test_fip_session_starts_fip_when_the_operator_agrees(monkeypatch, launcher: 
     assert len(client.asked) == 2 and client.asked[1] == TRANSFER
     assert served == ["Fip Start"]
     assert run.output("acquire") == "Fip"
-    assert (launcher.session_directory / "fib" / "Fip" / "rpc.jsonl").exists()
+    assert (launcher.session_directory / "logs" / "sprig" / "Fip" / "rpc.jsonl").exists()
 
 
 def test_photobleaching_runs_the_photobleaching_workflow_with_the_rig_only(monkeypatch, launcher: FakeLauncher):

@@ -22,10 +22,10 @@ from clabe.aind.smartsheet import SmartsheetScheduleClient
 from clabe.apps import AindBehaviorServicesBonsaiApp, CommandResult, CurriculumOutcome
 from clabe.launcher import Launcher
 from clabe.stores import CompositeStore, Kind, Store
-from clabe.workflow import GoBack, OnFailure, Workflow, concurrently, irreversible
+from clabe.workflow import GoBack, OnFailure, Workflow, irreversible
 from pydantic import BaseModel
 
-from . import fip
+from . import bonsai_control, fip
 from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, get_session_duration, run_data_transfer
 from .curriculum_helpers import prepare_past_metrics
 from .vr_foraging_helpers import (
@@ -199,12 +199,13 @@ async def acquire(
     task: AindVrForagingTaskLogic,
     fip_rig: AindPhysioFipRig | None,
 ) -> dict[str, Any]:
-    """Runs VrForaging, and FIP alongside when it records; if either fails, Retry or Abort."""
+    """Runs VrForaging, and FIP alongside when it records, and offers to start them (FIP first); if either fails,
+    Retry or Abort."""
     apps = {"behavior": behavior_app(launcher, positioned_rig, session, task)}
     if fip_rig is not None:
         apps["fip"] = fip.fip_app(launcher, fip_rig, session)
     irreversible()
-    return await concurrently(**{name: app.run_async for name, app in apps.items()})
+    return await bonsai_control.run(launcher, apps)
 
 
 # After the session ------------------------------------------------------------------------------------------------

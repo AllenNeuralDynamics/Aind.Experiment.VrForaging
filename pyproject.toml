@@ -8,6 +8,9 @@ dependencies = [
     "aind-behavior-vr-foraging[data]",
     "aind-behavior-vr-foraging-data-mappers",
     "aind-behavior-vr-foraging-curricula",
+    # Imported directly by experiments/ (TrainerState). 0.0.45 drops the upstream `curriculum` console script,
+    # so `curriculum run` can only resolve to aind-behavior-vr-foraging-curricula.
+    "aind-behavior-curriculum>=0.0.45",
     "aind-behavior-device-olfactometer[data-mappers]",
     "aind-physiology-fip[data]",
     "aind-physiology-fip-data-mappers",

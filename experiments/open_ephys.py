@@ -9,6 +9,7 @@ from aind_behavior_services.session import Session
 from aind_physiology_openephys.app import AindBehaviorServicesOpenEphysApp
 from aind_physiology_openephys.rig import AindPhysioOpenEphysRig
 from aind_physiology_openephys_data_mappers import DataMapperCli as OpenEphysDataMapperCli
+from clabe import ui
 from clabe.remote import RemoteRepository, to_unc
 from clabe.stores import Kind, LocalFileStore
 from clabe.utils import is_this_computer
@@ -47,15 +48,29 @@ def find_session_directory(session: Session) -> Path | None:
     """The Open Ephys session directory of ``session``, as this computer reaches it, or None if none was recorded.
 
     Looks in the data directory of each Open Ephys rig configured for this computer, through its administrative share
-    when the rig is another computer.
+    when the rig is another computer. When more than one rig has a folder for the session, asks which one to use.
     """
+    found = _recorded_session_directories(session)
+    if len(found) <= 1:
+        return found[0] if found else None
+    picked = ui.pick(
+        f"Found {len(found)} Open Ephys folders for {session.session_name}. Which one recorded this session?",
+        [str(path) for path in found],
+        none_label="None of them",
+    )
+    return Path(picked) if picked is not None else None
+
+
+def _recorded_session_directories(session: Session) -> list[Path]:
+    """Every existing Open Ephys folder for ``session``, one per distinct path, in rig order."""
+    found: list[Path] = []
     for rig in LocalFileStore(CONFIG_LIBRARY).list(RIG):
         path = AindBehaviorServicesOpenEphysApp(rig, session, skip_validation=True).gui_session_directory
         if not is_this_computer(rig.computer_name):
             path = to_unc(path, host=rig.computer_name)
-        if Path(path).is_dir():
-            return Path(path)
-    return None
+        if Path(path).is_dir() and Path(path) not in found:
+            found.append(Path(path))
+    return found
 
 
 def run_mapper(session_directory: Path | None) -> None:

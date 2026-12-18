@@ -69,3 +69,64 @@ def test_apps_do_not_start_when_open_ephys_fails_to_start():
     with pytest.raises(BaseException):  # noqa: B017
         _record(events, {"behavior": FakeApp("behavior", events)}, fail_launch=True)
     assert events == ["launch on rig-b"]
+
+
+class _Session:
+    session_name = "test-mouse_2026-11-25"
+
+
+@pytest.mark.parametrize(
+    ("found", "expected"),
+    [([], None), (["a"], "a")],
+)
+def test_find_session_directory_does_not_ask_with_at_most_one_folder(monkeypatch, tmp_path, found, expected):
+    paths = [tmp_path / name for name in found]
+    monkeypatch.setattr(open_ephys, "_recorded_session_directories", lambda session: paths)
+    monkeypatch.setattr(open_ephys.ui, "pick", lambda *a, **k: pytest.fail("should not ask"))
+
+    result = open_ephys.find_session_directory(_Session())
+
+    assert result == (tmp_path / expected if expected else None)
+
+
+@pytest.mark.parametrize("picked", ["b", None])
+def test_find_session_directory_asks_which_folder_when_several_match(monkeypatch, tmp_path, picked):
+    paths = [tmp_path / "a", tmp_path / "b"]
+    asked: dict[str, Any] = {}
+
+    def pick(label, options, **kwargs):
+        asked["options"] = options
+        return str(tmp_path / picked) if picked else None
+
+    monkeypatch.setattr(open_ephys, "_recorded_session_directories", lambda session: paths)
+    monkeypatch.setattr(open_ephys.ui, "pick", pick)
+
+    result = open_ephys.find_session_directory(_Session())
+
+    assert asked["options"] == [str(p) for p in paths]
+    assert result == (tmp_path / picked if picked else None)
+
+
+def test_recorded_session_directories_lists_a_shared_folder_once(monkeypatch, tmp_path):
+    folder = tmp_path / "data" / "test-mouse"
+    folder.mkdir(parents=True)
+
+    class Rig:
+        computer_name = "this-computer"
+
+    class App:
+        def __init__(self, rig, session, skip_validation):
+            self.gui_session_directory = folder
+
+    class Library:
+        def __init__(self, path):
+            pass
+
+        def list(self, kind):
+            return [Rig(), Rig()]
+
+    monkeypatch.setattr(open_ephys, "LocalFileStore", Library)
+    monkeypatch.setattr(open_ephys, "AindBehaviorServicesOpenEphysApp", App)
+    monkeypatch.setattr(open_ephys, "is_this_computer", lambda name: True)
+
+    assert open_ephys._recorded_session_directories(_Session()) == [folder]

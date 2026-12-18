@@ -61,6 +61,14 @@ class Modalities(BaseModel, frozen=True):
     has_ephys: bool = False
 
 
+def records_fip(modalities: Modalities) -> bool:
+    return modalities.has_fip
+
+
+def records_ephys(modalities: Modalities) -> bool:
+    return modalities.has_ephys
+
+
 def behavior_store(session: Session) -> Store:
     """The configuration store, scoped to the animal and the task."""
     return CompositeStore(
@@ -143,12 +151,10 @@ def rig(store: Store, session: Session, smartsheet: SmartsheetScheduleClient) ->
     return vr_rig
 
 
-vr_foraging.step(fip.resolve_rig, name="fip_rig", title="FIP rig", when=lambda modalities: modalities.has_fip)
+vr_foraging.step(fip.resolve_rig, name="fip_rig", title="FIP rig", when=records_fip)
 
 
-vr_foraging.step(
-    open_ephys.resolve_rig, name="open_ephys_rig", title="Open Ephys rig", when=lambda modalities: modalities.has_ephys
-)
+vr_foraging.step(open_ephys.resolve_rig, name="open_ephys_rig", title="Open Ephys rig", when=records_ephys)
 
 
 # Review and preflight checks --------------------------------------------------------------------------------------
@@ -189,11 +195,11 @@ def confirm_session(
 vr_foraging.step(
     steps.remote(lambda open_ephys_rig: open_ephys_rig.computer_name),
     title="Open Ephys computer",
-    when=lambda modalities: modalities.has_ephys,
+    when=records_ephys,
 )
 
 
-@vr_foraging.step(when=lambda modalities: modalities.has_ephys)
+@vr_foraging.step(when=records_ephys)
 def open_ephys_app(
     session: Session, open_ephys_rig: AindPhysioOpenEphysRig, remote: RemoteRepository | None
 ) -> AindBehaviorServicesOpenEphysApp:
@@ -208,7 +214,7 @@ vr_foraging.step(steps.preflight(checks.free_space(2e11)))
 vr_foraging.step(steps.register())
 
 
-@vr_foraging.step(when=lambda modalities: modalities.has_ephys)
+@vr_foraging.step(when=records_ephys)
 def open_ephys_session_directory(
     launcher: Launcher,
     session: Session,
@@ -329,12 +335,12 @@ def mappers(launcher: Launcher, curriculum: CurriculumOutcome | None) -> None:
     run_vr_foraging_mappers(launcher, curriculum)
 
 
-@vr_foraging.step(title="FIP mapper", when=lambda modalities: modalities.has_fip)
+@vr_foraging.step(title="FIP mapper", when=records_fip)
 def fip_mapper(launcher: Launcher) -> None:
     fip.run_mapper(launcher)
 
 
-@vr_foraging.step(title="Open Ephys mapper", when=lambda modalities: modalities.has_ephys)
+@vr_foraging.step(title="Open Ephys mapper", when=records_ephys)
 def open_ephys_mapper(open_ephys_session_directory: Path) -> None:
     open_ephys.run_mapper(open_ephys_session_directory)
 

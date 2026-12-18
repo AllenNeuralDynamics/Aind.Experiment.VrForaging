@@ -24,6 +24,16 @@ jobs:
           submodules: true
           fetch-depth: 0
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Check uv.lock is up to date
+        run: |
+          if ! uv lock --check; then
+            echo "::error file=uv.lock::uv.lock is out of date with pyproject.toml. Run 'uv lock' locally, commit, and re-run the release."
+            exit 1
+          fi
+
       - name: Generate tag
         id: tag
         run: |

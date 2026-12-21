@@ -131,7 +131,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aind-behavior-curriculum", specifier = ">=0.0.44" },
+    { name = "aind-behavior-curriculum", specifier = ">=0.0.45" },
     { name = "aind-behavior-vr-foraging", extras = ["data"], editable = "Aind.Behavior.VrForaging/src/packages/aind_behavior_vr_foraging" },
     { name = "pydantic-settings" },
 ]
@@ -161,7 +161,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aind-behavior-curriculum", specifier = ">=0.0.44" },
+    { name = "aind-behavior-curriculum", specifier = ">=0.0.45" },
     { name = "aind-behavior-vr-foraging", extras = ["data"], editable = "Aind.Behavior.VrForaging/src/packages/aind_behavior_vr_foraging" },
     { name = "aind-clabe", extras = ["aind-services"], specifier = ">=0.13" },
     { name = "aind-data-schema", specifier = ">=2.9.0" },

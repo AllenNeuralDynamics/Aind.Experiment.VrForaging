@@ -1,1 +1,1 @@
-import experiments  # noqa: F401  (patches clabe so the submodules import)
+import experiments  # noqa: F401  (patches clabe so the Open Ephys submodule imports)

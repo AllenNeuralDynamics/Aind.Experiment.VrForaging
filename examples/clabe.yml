@@ -31,6 +31,10 @@ watchdog:
       schedule_time: "19:00"
       delete_modalities_source_after_success: true
 
+# Optional: only when the daemon of the computer running Open Ephys has a token (see the README)
+# worker_client:
+#   token: "replace-with-the-daemon-token"
+
 dataverse:
   tenant_id: "32669cd6-737f-4b39-8bdd-d6951120d3fc"
   client_id: "df37356e-3316-484a-b732-319b6b4ad464"

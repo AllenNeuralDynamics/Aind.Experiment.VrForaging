@@ -12,9 +12,9 @@ from clabe.launcher import Launcher
 from clabe.logging import otel
 from clabe.stores import Kind
 from clabe.workflow import Workflow
-from contraqctor.qc.results import RESULTS_FOLDER
+from contraqctor.qc.results import RESULTS_FOLDER, render_report
 
-from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, run_data_transfer
+from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, qc_report, run_data_transfer
 
 logger = logging.getLogger(__name__)
 
@@ -55,14 +55,13 @@ def run_mapper(launcher: Launcher) -> None:
     ).cli_cmd()
 
 
-def run_data_qc(launcher: Launcher) -> None:
-    """Saves the QC results of each FIP recording of the session, if any.
+def run_data_qc(launcher: Launcher) -> list[Path]:
+    """Saves the QC results, and an HTML report of them, of each FIP recording of the session, if any.
 
-    The operator acknowledges a failure; it does not stop the session.
+    Returns the reports of the recordings whose QC ran. The operator acknowledges a failure; it does not stop the session.
     """
     fib_dir = launcher.session_directory / "fib"
-    if not fib_dir.exists():
-        return
+    reports: list[Path] = []
     for epoch in sorted(fib_dir.glob("fip_*")):
         # One results folder per epoch: writing results replaces what the folder held.
         results_path = fib_dir / RESULTS_FOLDER / epoch.name
@@ -72,10 +71,13 @@ def run_data_qc(launcher: Launcher) -> None:
             ui.notify(f"Running FIP data QC on {epoch.name}...", ui.MessageLevel.INFO)
             DataQcCli(data_path=epoch, output_path=results_path).cli_cmd()
             ui.notify(f"FIP QC results saved to {results_path}", ui.MessageLevel.SUCCESS)
+            title = f"FIP QC report ({epoch.name})"
+            reports.append(render_report(results_path, results_path / "qc_report.html", title=title))
         except Exception as e:  # noqa: BLE001 -- QC failures should be reported without aborting the session
             logger.error("Failed to run FIP data QC on %s: %s", epoch.name, e)
             otel.record_exception(e)
             ui.acknowledge(f"The session has no FIP QC for {epoch.name}: {e}", title="FIP data QC failed")
+    return reports
 
 
 # FIP acquisition without the VrForaging behavior -------------------------------------------------------------------
@@ -105,8 +107,11 @@ def mapper(launcher: Launcher) -> None:
 
 
 @fip.step(title="FIP QC")
-def qc(launcher: Launcher) -> None:
-    run_data_qc(launcher)
+def qc(launcher: Launcher) -> list[Path]:
+    return run_data_qc(launcher)
+
+
+fip.step(qc_report)
 
 
 fip.step(copy_logs)

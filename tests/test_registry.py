@@ -61,7 +61,7 @@ def test_qc_saves_its_results_and_report_with_the_session_logs(monkeypatch: pyte
     report = vr_foraging_helpers.run_data_qc(SimpleNamespace(session_directory=tmp_path))  # type: ignore[arg-type]
 
     logs = tmp_path / "behavior" / "Logs"
-    assert report == logs / "qc_report.html" and report.is_file()
+    assert report == [logs / "qc_report.html"] and report[0].is_file()
     assert (logs / "contraqctor_qc" / "results.json").is_file()
 
 
@@ -70,5 +70,5 @@ def test_a_failed_qc_is_acknowledged_not_raised(monkeypatch: pytest.MonkeyPatch,
     acknowledged: list[str] = []
     monkeypatch.setattr(vr_foraging_helpers.ui, "acknowledge", lambda message, **kwargs: acknowledged.append(message))
 
-    assert vr_foraging_helpers.run_data_qc(SimpleNamespace(session_directory=tmp_path)) is None  # type: ignore[arg-type]
+    assert vr_foraging_helpers.run_data_qc(SimpleNamespace(session_directory=tmp_path)) == []  # type: ignore[arg-type]
     assert acknowledged == ["The session has no VrForaging QC: bad dataset"]

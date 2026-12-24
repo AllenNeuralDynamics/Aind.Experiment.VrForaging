@@ -8,6 +8,7 @@ from aind_behavior_services.session import Session
 from aind_physiology_fip.data_qc import DataQcCli
 from clabe.apps import CommandError
 from clabe.workflow import RunStatus
+from contraqctor.qc.results import write_results
 
 from experiments import fip
 
@@ -116,6 +117,8 @@ def record_qc(monkeypatch, *, fail_on: str | None = None) -> list[tuple[Path, Pa
         if self.data_path.name == fail_on:
             raise RuntimeError("bad epoch")
         calls.append((self.data_path, self.output_path))
+        assert self.output_path is not None
+        write_results([], self.output_path)
 
     monkeypatch.setattr(DataQcCli, "cli_cmd", cli_cmd)
     return calls
@@ -127,9 +130,11 @@ def test_qc_saves_one_results_folder_per_epoch_in_order(monkeypatch, launcher: F
         (fib / epoch).mkdir(parents=True)
     calls = record_qc(monkeypatch)
 
-    fip.run_data_qc(launcher)
+    reports = fip.run_data_qc(launcher)
 
     results = fib / "contraqctor_qc"
+    assert reports == [results / "fip_1" / "qc_report.html", results / "fip_2" / "qc_report.html"]
+    assert all(report.is_file() for report in reports)
     assert calls == [(fib / "fip_1", results / "fip_1"), (fib / "fip_2", results / "fip_2")]
 
 

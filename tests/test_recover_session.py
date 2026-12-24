@@ -98,8 +98,8 @@ class Harness:
             vr, "run_vr_foraging_mappers", lambda launcher, outcome: self.log.append(f"vr mappers {outcome}")
         )
         monkeypatch.setattr(fip, "run_mapper", lambda launcher: self.log.append("fip mapper"))
-        monkeypatch.setattr(vr, "run_data_qc", lambda launcher: self.log.append("vr qc") or Path("qc_report.html"))
-        monkeypatch.setattr(fip, "run_data_qc", lambda launcher: self.log.append("fip qc"))
+        monkeypatch.setattr(vr, "run_data_qc", lambda launcher: self.log.append("vr qc") or [Path("vr.html")])
+        monkeypatch.setattr(fip, "run_data_qc", lambda launcher: self.log.append("fip qc") or [])
         monkeypatch.setattr(vr, "run_data_transfer", lambda *args, **kwargs: self.log.append("transfer"))
 
     def run(self, answers: dict[str, Any]):

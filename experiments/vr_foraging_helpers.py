@@ -64,10 +64,10 @@ def run_vr_foraging_mappers(
     ).cli_cmd()
 
 
-def run_data_qc(launcher: Launcher) -> Path | None:
+def run_data_qc(launcher: Launcher) -> list[Path]:
     """Saves the VrForaging QC results, and an HTML report of them, with the session's logs.
 
-    Returns the report, or None if the QC failed. The operator acknowledges a failure; it does not stop the session.
+    Returns the report; none if the QC failed. The operator acknowledges a failure; it does not stop the session.
     """
     logs = launcher.session_directory / "behavior" / "Logs"
     results_path = logs / RESULTS_FOLDER
@@ -83,17 +83,8 @@ def run_data_qc(launcher: Launcher) -> Path | None:
         logger.error("Failed to run data QC: %s", e)
         otel.record_exception(e)
         ui.acknowledge(f"The session has no VrForaging QC: {e}", title="Data QC failed")
-        return None
-    return report_path
-
-
-def show_qc_report(report_path: Path) -> None:
-    """Shows the QC report until the operator is done with it.
-
-    The report is self-contained (images inlined), so the run's page can show it in its frame; the terminal clients
-    (TUI, console) open it in the OS browser instead, where it stays open after the run.
-    """
-    ui.html(report_path, title="VrForaging QC report", button_label="Done")
+        return []
+    return [report_path]
 
 
 class ByAnimalManipulatorModifier:

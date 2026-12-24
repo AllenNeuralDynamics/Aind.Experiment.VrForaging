@@ -17,7 +17,7 @@ from aind_behavior_services.session import Session
 from clabe.workflow import GoBack, RunStatus, Workflow
 from clabe.workflow.events import PromptOpened
 
-from experiments import fip
+from experiments import common, fip
 from experiments import vr_foraging as vr
 from experiments.vr_foraging_helpers import add_scientific_contact_or_warn, disable_sniff_detector_without_thermistor
 
@@ -110,15 +110,15 @@ class Harness:
         monkeypatch.setattr(fip, "fip_app", fip_app)
         monkeypatch.setattr(vr, "run_vr_foraging_mappers", lambda *args: self.log.append("vr mappers"))
         monkeypatch.setattr(fip, "run_mapper", lambda launcher: self.log.append("fip mapper"))
-        self.qc_report: Path | None = tmp_path / "qc_report.html"  # None: the QC failed
+        self.qc_reports = [tmp_path / "vr.html"]  # empty: the QC failed
 
-        def run_data_qc(launcher: Any) -> Path | None:
+        def run_data_qc(launcher: Any) -> list[Path]:
             self.log.append("vr qc")
-            return self.qc_report
+            return self.qc_reports
 
         monkeypatch.setattr(vr, "run_data_qc", run_data_qc)
-        monkeypatch.setattr(vr, "show_qc_report", lambda path: self.log.append(f"shows {path.name}"))
-        monkeypatch.setattr(fip, "run_data_qc", lambda launcher: self.log.append("fip qc"))
+        monkeypatch.setattr(common.ui, "html", lambda path, **kwargs: self.log.append(f"shows {path.name}"))
+        monkeypatch.setattr(fip, "run_data_qc", lambda launcher: self.log.append("fip qc") or [tmp_path / "fip.html"])
         monkeypatch.setattr(vr, "run_data_transfer", lambda *args, **kwargs: self.transfers.append(kwargs))
 
     def _crashes(self, app: str) -> bool:
@@ -232,15 +232,15 @@ def test_qc_always_runs_and_its_report_is_only_shown_when_asked_for(harness: Har
     assert skipped_steps(run)["qc_report"] == "declined"
 
     harness.run(vr.vr_foraging_fip, {**NO_UPLOAD, QC: True})
-    assert harness.log[-1] == "shows qc_report.html"
+    assert harness.log[-2:] == ["shows vr.html", "shows fip.html"]
 
 
-def test_a_failed_qc_does_not_offer_its_report(harness: Harness):
-    harness.qc_report = None
+def test_no_report_is_offered_when_every_qc_failed(harness: Harness, monkeypatch: pytest.MonkeyPatch):
+    harness.qc_reports = []
+    monkeypatch.setattr(fip, "run_data_qc", lambda launcher: [])
     run, client = harness.run(vr.vr_foraging_fip)
     assert run.status is RunStatus.COMPLETED
     assert client.asked == [CONFIRM, TRANSFER]
-    assert "fip qc" in harness.log
 
 
 def test_transfer_uses_smartsheet_and_the_minimum_session_duration(harness: Harness):

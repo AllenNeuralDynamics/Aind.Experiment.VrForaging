@@ -103,6 +103,7 @@ async def reprocess(
 
 
 recover_session.step(vr.vr_foraging.get("qc"))
+recover_session.step(vr.vr_foraging.get("qc_report"))
 
 
 recover_session.step(vr.vr_foraging.get("transfer"))

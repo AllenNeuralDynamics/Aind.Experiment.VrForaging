@@ -25,7 +25,7 @@ from .integration.conftest import _load_example
 
 CHOOSE_DIRECTORY = "Choose the session directory to recover:"
 REPROCESS = "Would you like to run curriculum evaluation and metadata mapping?"
-QC = "Would you like to generate a qc report?"
+QC = "Would you like to see the qc report?"
 TRANSFER = "Would you like to transfer data?"
 # Where `Launcher.copy_logs` puts the run's logs, which hold the inputs the apps were started with.
 LOGS = Path("Behavior") / "Logs"
@@ -98,6 +98,8 @@ class Harness:
             vr, "run_vr_foraging_mappers", lambda launcher, outcome: self.log.append(f"vr mappers {outcome}")
         )
         monkeypatch.setattr(fip, "run_mapper", lambda launcher: self.log.append("fip mapper"))
+        monkeypatch.setattr(vr, "run_data_qc", lambda launcher: self.log.append("vr qc") or [Path("vr.html")])
+        monkeypatch.setattr(fip, "run_data_qc", lambda launcher: self.log.append("fip qc") or [])
         monkeypatch.setattr(vr, "run_data_transfer", lambda *args, **kwargs: self.log.append("transfer"))
 
     def run(self, answers: dict[str, Any]):
@@ -134,6 +136,8 @@ def test_reprocesses_the_session_from_its_folder(harness: Harness, session_direc
         "curriculum",
         "vr mappers curriculum-outcome",
         "fip mapper",
+        "vr qc",
+        "fip qc",
         "transfer",
     ]
 
@@ -173,7 +177,7 @@ def test_can_transfer_without_reprocessing(harness: Harness, session_directory):
     run, _ = harness.run({CHOOSE_DIRECTORY: str(session_directory), REPROCESS: False, QC: False, TRANSFER: True})
 
     assert skipped_steps(run)["reprocess"] == "declined"
-    assert harness.log == ["transfer"]
+    assert harness.log == ["vr qc", "fip qc", "transfer"]
 
 
 def test_cancelling_the_folder_choice_aborts_before_anything_runs(harness: Harness):

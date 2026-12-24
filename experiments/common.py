@@ -40,6 +40,20 @@ def copy_logs(launcher: Launcher) -> None:
     launcher.copy_logs()
 
 
+@step_defaults(
+    title="QC report",
+    when=lambda qc: bool(qc),
+    optional="Would you like to see the qc report?",
+    optional_default=False,
+)
+def qc_report(qc: list[Path]) -> None:
+    """Shows the reports the ``qc`` step saved, one after the other. Not asked when there are none."""
+    # The reports are self-contained (images inlined): the run's page shows them in its frame, and the terminal
+    # clients open them in the OS browser.
+    for report in qc:
+        ui.html(report, title="QC report", caption=str(report), button_label="Done")
+
+
 def _iso_datetime_error(value: str) -> str | None:
     try:
         datetime.datetime.fromisoformat(value)

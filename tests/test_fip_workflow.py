@@ -1,14 +1,14 @@
 """The FIP-only workflows (acquisition and photobleaching), and FIP's mapper and QC helpers."""
 
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
-import aind_physiology_fip.data_qc
 import pytest
 from aind_behavior_services.session import Session
+from aind_physiology_fip.data_qc import DataQcCli
 from clabe.apps import CommandError
 from clabe.workflow import RunStatus
+from contraqctor.qc.results import write_results
 
 from experiments import fip
 
@@ -109,34 +109,43 @@ def test_mapper_does_nothing_without_fip_data(monkeypatch, launcher: FakeLaunche
     fip.run_mapper(launcher)
 
 
-class RecordingQc:
-    def __init__(self, calls: list[tuple[Path, Path]], *, fail_on: str | None = None) -> None:
-        self.calls, self.fail_on = calls, fail_on
+def record_qc(monkeypatch, *, fail_on: str | None = None) -> list[tuple[Path, Path | None]]:
+    """Records what the QC of each epoch is given. The real ``DataQcCli`` is built, so its fields are checked."""
+    calls: list[tuple[Path, Path | None]] = []
 
-    def __call__(self, *, data_path: Path, asset_path: Path) -> SimpleNamespace:
-        def cli_cmd() -> None:
-            if data_path.name == self.fail_on:
-                raise RuntimeError("bad epoch")
-            self.calls.append((data_path, asset_path))
+    def cli_cmd(self: DataQcCli) -> None:
+        if self.data_path.name == fail_on:
+            raise RuntimeError("bad epoch")
+        calls.append((self.data_path, self.output_path))
+        assert self.output_path is not None
+        write_results([], self.output_path)
 
-        return SimpleNamespace(cli_cmd=cli_cmd)
+    monkeypatch.setattr(DataQcCli, "cli_cmd", cli_cmd)
+    return calls
 
 
-def test_qc_runs_once_per_epoch_in_order(monkeypatch, launcher: FakeLauncher):
+def test_qc_saves_one_results_folder_per_epoch_in_order(monkeypatch, launcher: FakeLauncher):
     fib = launcher.session_directory / "fib"
     for epoch in ("fip_2", "fip_1", "not_an_epoch"):
         (fib / epoch).mkdir(parents=True)
-    calls: list[tuple[Path, Path]] = []
-    monkeypatch.setattr(aind_physiology_fip.data_qc, "DataQcCli", RecordingQc(calls))
+    calls = record_qc(monkeypatch)
 
-    fip.run_data_qc(launcher)
+    reports = fip.run_data_qc(launcher)
 
-    assets = launcher.session_directory / "FIB" / "fip_qc_assets"
-    assert calls == [(fib / "fip_1", assets), (fib / "fip_2", assets)]
+    results = fib / "contraqctor_qc"
+    assert reports == [results / "fip_1" / "qc_report.html", results / "fip_2" / "qc_report.html"]
+    assert all(report.is_file() for report in reports)
+    assert calls == [(fib / "fip_1", results / "fip_1"), (fib / "fip_2", results / "fip_2")]
 
 
-def test_a_qc_failure_is_reported_not_raised(monkeypatch, launcher: FakeLauncher):
-    (launcher.session_directory / "fib" / "fip_1").mkdir(parents=True)
-    monkeypatch.setattr(aind_physiology_fip.data_qc, "DataQcCli", RecordingQc([], fail_on="fip_1"))
+def test_a_qc_failure_is_reported_and_the_other_epochs_still_run(monkeypatch, launcher: FakeLauncher):
+    for epoch in ("fip_1", "fip_2"):
+        (launcher.session_directory / "fib" / epoch).mkdir(parents=True)
+    calls = record_qc(monkeypatch, fail_on="fip_1")
+    acknowledged: list[str] = []
+    monkeypatch.setattr(fip.ui, "acknowledge", lambda message, **kwargs: acknowledged.append(message))
 
     fip.run_data_qc(launcher)  # must not raise: QC never aborts a session
+
+    assert [data_path.name for data_path, _ in calls] == ["fip_2"]
+    assert acknowledged == ["The session has no FIP QC for fip_1: bad epoch"]

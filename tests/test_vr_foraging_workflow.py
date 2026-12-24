@@ -24,7 +24,7 @@ from experiments.vr_foraging_helpers import add_scientific_contact_or_warn, disa
 from ._workflow_runner import FakeLauncher, execute, skipped_steps, started_steps
 
 CONFIRM = "Is this information correct?"
-QC = "Would you like to generate a qc report?"
+QC = "Would you like to see the qc report?"
 TRANSFER = "Would you like to transfer data?"
 # The operator's answers for a session that goes as planned and is not uploaded.
 NO_UPLOAD = {CONFIRM: True, QC: False, TRANSFER: False}
@@ -110,7 +110,14 @@ class Harness:
         monkeypatch.setattr(fip, "fip_app", fip_app)
         monkeypatch.setattr(vr, "run_vr_foraging_mappers", lambda *args: self.log.append("vr mappers"))
         monkeypatch.setattr(fip, "run_mapper", lambda launcher: self.log.append("fip mapper"))
-        monkeypatch.setattr(vr, "run_data_qc", lambda launcher: self.log.append("vr qc"))
+        self.qc_report: Path | None = tmp_path / "qc_report.html"  # None: the QC failed
+
+        def run_data_qc(launcher: Any) -> Path | None:
+            self.log.append("vr qc")
+            return self.qc_report
+
+        monkeypatch.setattr(vr, "run_data_qc", run_data_qc)
+        monkeypatch.setattr(vr, "show_qc_report", lambda path: self.log.append(f"shows {path.name}"))
         monkeypatch.setattr(fip, "run_data_qc", lambda launcher: self.log.append("fip qc"))
         monkeypatch.setattr(vr, "run_data_transfer", lambda *args, **kwargs: self.transfers.append(kwargs))
 
@@ -175,7 +182,8 @@ def test_behavior_only_session_never_touches_fip(harness: Harness):
 
     # A skipped step's output is None, which is what `acquire` checks to leave FIP out.
     assert run.output("fip_rig") is None
-    assert not any("fip" in entry for entry in harness.log)
+    # Its QC is called for every session, and does nothing without FIP data.
+    assert [entry for entry in harness.log if "fip" in entry] == ["fip qc"]
     assert harness.launcher.session_directories == []
 
 
@@ -218,15 +226,21 @@ def test_confirmation_shows_the_session_summary(harness: Harness):
     }
 
 
-def test_qc_is_off_unless_asked_for(harness: Harness):
+def test_qc_always_runs_and_its_report_is_only_shown_when_asked_for(harness: Harness):
     run, _ = harness.run(vr.vr_foraging_fip)
-    assert skipped_steps(run)["qc"] == "declined"
-    assert "vr qc" not in harness.log and "fip qc" not in harness.log
-
-
-def test_qc_runs_behavior_and_fip_qc_when_asked_for(harness: Harness):
-    harness.run(vr.vr_foraging_fip, {**NO_UPLOAD, QC: True})
     assert harness.log.index("vr qc") < harness.log.index("fip qc")
+    assert skipped_steps(run)["qc_report"] == "declined"
+
+    harness.run(vr.vr_foraging_fip, {**NO_UPLOAD, QC: True})
+    assert harness.log[-1] == "shows qc_report.html"
+
+
+def test_a_failed_qc_does_not_offer_its_report(harness: Harness):
+    harness.qc_report = None
+    run, client = harness.run(vr.vr_foraging_fip)
+    assert run.status is RunStatus.COMPLETED
+    assert client.asked == [CONFIRM, TRANSFER]
+    assert "fip qc" in harness.log
 
 
 def test_transfer_uses_smartsheet_and_the_minimum_session_duration(harness: Harness):

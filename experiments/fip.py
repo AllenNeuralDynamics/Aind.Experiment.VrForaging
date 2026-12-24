@@ -12,6 +12,7 @@ from clabe.launcher import Launcher
 from clabe.logging import otel
 from clabe.stores import Kind
 from clabe.workflow import Workflow
+from contraqctor.qc.results import RESULTS_FOLDER
 
 from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, run_data_transfer
 
@@ -55,22 +56,23 @@ def run_mapper(launcher: Launcher) -> None:
 
 
 def run_data_qc(launcher: Launcher) -> None:
-    """Runs FIP QC when the session contains FIP recordings. Failures are reported, not raised."""
+    """Saves the QC results of each FIP recording of the session, if any. Failures are reported, not raised."""
     fib_dir = launcher.session_directory / "fib"
     if not fib_dir.exists():
         return
-    try:
-        from aind_physiology_fip.data_qc import DataQcCli
+    for epoch in sorted(fib_dir.glob("fip_*")):
+        # One results folder per epoch: writing results replaces what the folder held.
+        results_path = fib_dir / RESULTS_FOLDER / epoch.name
+        try:
+            from aind_physiology_fip.data_qc import DataQcCli
 
-        ui.notify("Running FIP data QC...", ui.MessageLevel.INFO)
-        qc_assets_dir = launcher.session_directory / "FIB" / "fip_qc_assets"
-        for epoch in sorted(fib_dir.glob("fip_*")):
-            DataQcCli(data_path=epoch, asset_path=qc_assets_dir).cli_cmd()
-        ui.notify(f"FIP QC assets saved to {qc_assets_dir}", ui.MessageLevel.SUCCESS)
-    except Exception as e:  # noqa: BLE001 -- QC failures should be reported without aborting the session
-        logger.error("Failed to run FIP data QC: %s", e)
-        ui.notify(f"Failed to run FIP data QC: {e}", ui.MessageLevel.ERROR)
-        otel.record_exception(e)
+            ui.notify(f"Running FIP data QC on {epoch.name}...", ui.MessageLevel.INFO)
+            DataQcCli(data_path=epoch, output_path=results_path).cli_cmd()
+            ui.notify(f"FIP QC results saved to {results_path}", ui.MessageLevel.SUCCESS)
+        except Exception as e:  # noqa: BLE001 -- QC failures should be reported without aborting the session
+            logger.error("Failed to run FIP data QC on %s: %s", epoch.name, e)
+            ui.notify(f"Failed to run FIP data QC on {epoch.name}: {e}", ui.MessageLevel.ERROR)
+            otel.record_exception(e)
 
 
 # FIP acquisition without the VrForaging behavior -------------------------------------------------------------------

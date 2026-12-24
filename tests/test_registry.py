@@ -1,13 +1,12 @@
-"""The workflows ``main.py`` registers, and the VrForaging QC step that shows its report in the run's page."""
+"""The workflows ``main.py`` registers, and the VrForaging QC that is saved with every session."""
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 
 import pytest
-from aind_behavior_vr_foraging.data_qc import data_qc
-from clabe.workflow import Abort, Workflow
-from contraqctor.qc import reporters
+from aind_behavior_vr_foraging.data_qc import DataQcCli
+from clabe.workflow import Workflow
+from contraqctor.qc.results import write_results
 
 import main
 from experiments import vr_foraging_helpers
@@ -43,50 +42,30 @@ def test_what_records_data_is_irreversible(workflow: Workflow, irreversible: lis
     assert [step.name for step in workflow.steps if step.irreversible] == irreversible
 
 
-class QcHarness:
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, qc_fails: bool = False) -> None:
-        self.launcher = SimpleNamespace(session_directory=tmp_path)
-        self.shown: list[tuple[Path, dict[str, Any]]] = []
-        self.qc_fails = qc_fails
+def fake_qc(monkeypatch: pytest.MonkeyPatch, *, fails: bool = False) -> None:
+    """Replaces the QC itself by an empty one. The real ``DataQcCli`` is built, so its fields are checked."""
 
-        def make_qc_runner(dataset: Any) -> Any:
-            if self.qc_fails:
-                raise RuntimeError("bad dataset")
-            return SimpleNamespace(run_all_with_progress=lambda reporter: None)
+    def cli_cmd(self: DataQcCli) -> None:
+        if fails:
+            raise RuntimeError("bad dataset")
+        assert self.output_path is not None
+        write_results([], self.output_path)
 
-        monkeypatch.setattr(vr_foraging_helpers.data_contract, "dataset", lambda path: "dataset")
-        monkeypatch.setattr(data_qc, "make_qc_runner", make_qc_runner)
-        monkeypatch.setattr(reporters, "HtmlReporter", lambda output_path: None)
-        monkeypatch.setattr(vr_foraging_helpers.ui, "notify", lambda *args, **kwargs: None)
-        monkeypatch.setattr(
-            vr_foraging_helpers.ui, "html", lambda source, **kwargs: self.shown.append((source, kwargs))
-        )
+    monkeypatch.setattr(DataQcCli, "cli_cmd", cli_cmd)
+    monkeypatch.setattr(vr_foraging_helpers.ui, "notify", lambda *args, **kwargs: None)
 
 
-def test_qc_report_is_shown_in_the_runs_page(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    harness = QcHarness(monkeypatch, tmp_path)
+def test_qc_saves_its_results_and_report_with_the_session_logs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    fake_qc(monkeypatch)
 
-    vr_foraging_helpers.run_data_qc(harness.launcher)  # type: ignore[arg-type]
+    report = vr_foraging_helpers.run_data_qc(SimpleNamespace(session_directory=tmp_path))  # type: ignore[arg-type]
 
-    assert [source for source, _ in harness.shown] == [tmp_path / "Behavior" / "Logs" / "qc_report.html"]
-
-
-def test_a_failed_qc_is_reported_and_shows_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    harness = QcHarness(monkeypatch, tmp_path, qc_fails=True)
-
-    vr_foraging_helpers.run_data_qc(harness.launcher)  # type: ignore[arg-type]  # does not raise
-
-    assert harness.shown == []
+    logs = tmp_path / "behavior" / "Logs"
+    assert report == logs / "qc_report.html" and report.is_file()
+    assert (logs / "contraqctor_qc" / "results.json").is_file()
 
 
-def test_aborting_while_the_report_is_shown_aborts_the_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    harness = QcHarness(monkeypatch, tmp_path)
+def test_a_failed_qc_is_reported_not_raised(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    fake_qc(monkeypatch, fails=True)
 
-    def abort(source: Path, **kwargs: Any) -> None:
-        raise Abort("operator aborted")
-
-    monkeypatch.setattr(vr_foraging_helpers.ui, "html", abort)
-
-    # QC failures are swallowed, but an Abort (an Exception too) must reach the workflow.
-    with pytest.raises(Abort):
-        vr_foraging_helpers.run_data_qc(harness.launcher)  # type: ignore[arg-type]
+    assert vr_foraging_helpers.run_data_qc(SimpleNamespace(session_directory=tmp_path)) is None  # type: ignore[arg-type]

@@ -16,6 +16,7 @@ from clabe.launcher import Launcher
 from clabe.logging import otel
 from clabe.stores import Kind, Store
 from contraqctor.contract.json import SoftwareEvents
+from contraqctor.qc.results import RESULTS_FOLDER, render_report
 
 logger = logging.getLogger(__name__)
 
@@ -63,28 +64,36 @@ def run_vr_foraging_mappers(
     ).cli_cmd()
 
 
-def run_data_qc(launcher: Launcher) -> None:
-    """Generates the VrForaging QC report and shows it in the run's page. Failures are reported, not raised."""
-    qc_path = launcher.session_directory / "Behavior" / "Logs" / "qc_report.html"
+def run_data_qc(launcher: Launcher) -> Path | None:
+    """Saves the VrForaging QC results, and an HTML report of them, with the session's logs.
+
+    Returns the report, or None if the QC failed. Failures are reported, not raised.
+    """
+    logs = launcher.session_directory / "behavior" / "Logs"
+    results_path = logs / RESULTS_FOLDER
+    report_path = logs / "qc_report.html"
     try:
-        from aind_behavior_vr_foraging.data_qc.data_qc import make_qc_runner
-        from contraqctor.qc.reporters import HtmlReporter
+        from aind_behavior_vr_foraging.data_qc import DataQcCli
 
         ui.notify("Running data QC...", ui.MessageLevel.INFO)
-        vr_dataset = data_contract.dataset(launcher.session_directory)
-        runner = make_qc_runner(vr_dataset)
-        reporter = HtmlReporter(output_path=qc_path)
-        runner.run_all_with_progress(reporter=reporter)
-        ui.notify(f"QC report saved to {qc_path}", ui.MessageLevel.SUCCESS)
+        DataQcCli(data_path=launcher.session_directory, output_path=results_path).cli_cmd()
+        ui.notify(f"QC results saved to {results_path}", ui.MessageLevel.SUCCESS)
+        render_report(results_path, report_path, title="VrForaging QC report")
     except Exception as e:  # noqa: BLE001 -- QC failures should be reported without aborting the session
         logger.error("Failed to run data QC: %s", e)
         ui.notify(f"Failed to run data QC: {e}", ui.MessageLevel.ERROR)
         otel.record_exception(e)
-        return
-    # Outside the try: an abort while the report is shown (clabe's Abort is an Exception) must not be swallowed.
-    # The report is self-contained (images inlined), so the run's page can show it in its frame; the terminal
-    # clients (TUI, console) open it in the OS browser instead, where it stays open after the run.
-    ui.html(qc_path, title="VrForaging QC report", button_label="Done")
+        return None
+    return report_path
+
+
+def show_qc_report(report_path: Path) -> None:
+    """Shows the QC report until the operator is done with it.
+
+    The report is self-contained (images inlined), so the run's page can show it in its frame; the terminal clients
+    (TUI, console) open it in the OS browser instead, where it stays open after the run.
+    """
+    ui.html(report_path, title="VrForaging QC report", button_label="Done")
 
 
 class ByAnimalManipulatorModifier:

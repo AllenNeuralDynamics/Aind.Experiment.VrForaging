@@ -34,6 +34,7 @@ from .vr_foraging_helpers import (
     disable_sniff_detector_without_thermistor,
     run_data_qc,
     run_vr_foraging_mappers,
+    show_qc_report,
 )
 
 NAMESPACE = "aind-behavior-vr-foraging"
@@ -280,11 +281,25 @@ def fip_mapper(launcher: Launcher) -> None:
     fip.run_mapper(launcher)
 
 
-@vr_foraging.step(title="Data QC", optional="Would you like to generate a qc report?", optional_default=False)
-def qc(launcher: Launcher) -> None:
-    """Generates the VrForaging QC report, and FIP's when the session has FIP data."""
-    run_data_qc(launcher)
+@vr_foraging.step(title="Data QC")
+def qc(launcher: Launcher) -> Path | None:
+    """Saves the VrForaging QC, and FIP's when the session has FIP data. Always runs, so every session is uploaded
+    with its QC. Returns the VrForaging report, or None if its QC failed."""
+    report = run_data_qc(launcher)
     fip.run_data_qc(launcher)
+    return report
+
+
+def has_qc_report(qc: Path | None) -> bool:
+    return qc is not None
+
+
+@vr_foraging.step(
+    title="QC report", when=has_qc_report, optional="Would you like to see the qc report?", optional_default=False
+)
+def qc_report(qc: Path | None) -> None:
+    assert qc is not None
+    show_qc_report(qc)
 
 
 vr_foraging.step(copy_logs)

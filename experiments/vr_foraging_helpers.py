@@ -13,11 +13,10 @@ from clabe import ui
 from clabe.aind.smartsheet import SmartsheetScheduleClient
 from clabe.apps import CurriculumOutcome
 from clabe.launcher import Launcher
+from clabe.logging import otel
 from clabe.stores import Kind, Store
 from contraqctor.contract.json import SoftwareEvents
 from contraqctor.qc.results import RESULTS_FOLDER, render_report
-
-from .common import QcFailures
 
 logger = logging.getLogger(__name__)
 
@@ -65,23 +64,27 @@ def run_vr_foraging_mappers(
     ).cli_cmd()
 
 
-def run_data_qc(launcher: Launcher, failures: QcFailures) -> Path | None:
+def run_data_qc(launcher: Launcher) -> Path | None:
     """Saves the VrForaging QC results, and an HTML report of them, with the session's logs.
 
-    Returns the report, or None if the QC could not run (recorded in ``failures``).
+    Returns the report, or None if the QC failed. The operator acknowledges a failure; it does not stop the session.
     """
     logs = launcher.session_directory / "behavior" / "Logs"
     results_path = logs / RESULTS_FOLDER
     report_path = logs / "qc_report.html"
-    with failures.catch("VrForaging"):
+    try:
         from aind_behavior_vr_foraging.data_qc import DataQcCli
 
         ui.notify("Running data QC...", ui.MessageLevel.INFO)
         DataQcCli(data_path=launcher.session_directory, output_path=results_path).cli_cmd()
         ui.notify(f"QC results saved to {results_path}", ui.MessageLevel.SUCCESS)
         render_report(results_path, report_path, title="VrForaging QC report")
-        return report_path
-    return None
+    except Exception as e:  # noqa: BLE001 -- QC failures should be reported without aborting the session
+        logger.error("Failed to run data QC: %s", e)
+        otel.record_exception(e)
+        ui.acknowledge(f"The session has no VrForaging QC: {e}", title="Data QC failed")
+        return None
+    return report_path
 
 
 def show_qc_report(report_path: Path) -> None:

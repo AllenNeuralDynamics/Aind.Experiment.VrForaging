@@ -26,7 +26,7 @@ from clabe.workflow import GoBack, OnFailure, Workflow, concurrently, irreversib
 from pydantic import BaseModel
 
 from . import fip
-from .common import EXIT_PROMPT_TIMEOUT_S, QcFailures, copy_logs, ficus_store, get_session_duration, run_data_transfer
+from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, get_session_duration, run_data_transfer
 from .curriculum_helpers import prepare_past_metrics
 from .vr_foraging_helpers import (
     ByAnimalManipulatorModifier,
@@ -284,11 +284,9 @@ def fip_mapper(launcher: Launcher) -> None:
 @vr_foraging.step(title="Data QC")
 def qc(launcher: Launcher) -> Path | None:
     """Saves the VrForaging QC, and FIP's when the session has FIP data. Always runs, so every session is uploaded
-    with its QC; the operator acknowledges a QC that could not run. Returns the VrForaging report, if there is one."""
-    failures = QcFailures()
-    report = run_data_qc(launcher, failures)
-    fip.run_data_qc(launcher, failures)
-    failures.acknowledge()
+    with its QC. Returns the VrForaging report, or None if its QC failed."""
+    report = run_data_qc(launcher)
+    fip.run_data_qc(launcher)
     return report
 
 

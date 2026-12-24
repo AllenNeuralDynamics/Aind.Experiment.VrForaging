@@ -10,7 +10,6 @@ from contraqctor.qc.results import write_results
 
 import main
 from experiments import vr_foraging_helpers
-from experiments.common import QcFailures
 
 WORKFLOWS: list[Workflow] = [getattr(main, name) for name in main.__all__]
 
@@ -58,18 +57,18 @@ def fake_qc(monkeypatch: pytest.MonkeyPatch, *, fails: bool = False) -> None:
 
 def test_qc_saves_its_results_and_report_with_the_session_logs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     fake_qc(monkeypatch)
-    failures = QcFailures()
 
-    report = vr_foraging_helpers.run_data_qc(SimpleNamespace(session_directory=tmp_path), failures)  # type: ignore[arg-type]
+    report = vr_foraging_helpers.run_data_qc(SimpleNamespace(session_directory=tmp_path))  # type: ignore[arg-type]
 
     logs = tmp_path / "behavior" / "Logs"
     assert report == logs / "qc_report.html" and report.is_file()
     assert (logs / "contraqctor_qc" / "results.json").is_file()
 
 
-def test_a_failed_qc_is_reported_not_raised(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_a_failed_qc_is_acknowledged_not_raised(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     fake_qc(monkeypatch, fails=True)
-    failures = QcFailures()
+    acknowledged: list[str] = []
+    monkeypatch.setattr(vr_foraging_helpers.ui, "acknowledge", lambda message, **kwargs: acknowledged.append(message))
 
-    assert vr_foraging_helpers.run_data_qc(SimpleNamespace(session_directory=tmp_path), failures) is None  # type: ignore[arg-type]
-    assert failures.messages == ["VrForaging: RuntimeError: bad dataset"]
+    assert vr_foraging_helpers.run_data_qc(SimpleNamespace(session_directory=tmp_path)) is None  # type: ignore[arg-type]
+    assert acknowledged == ["The session has no VrForaging QC: bad dataset"]

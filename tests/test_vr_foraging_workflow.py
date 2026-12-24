@@ -19,7 +19,6 @@ from clabe.workflow.events import PromptOpened
 
 from experiments import fip
 from experiments import vr_foraging as vr
-from experiments.common import QcFailures
 from experiments.vr_foraging_helpers import add_scientific_contact_or_warn, disable_sniff_detector_without_thermistor
 
 from ._workflow_runner import FakeLauncher, execute, skipped_steps, started_steps
@@ -113,16 +112,13 @@ class Harness:
         monkeypatch.setattr(fip, "run_mapper", lambda launcher: self.log.append("fip mapper"))
         self.qc_report: Path | None = tmp_path / "qc_report.html"  # None: the QC failed
 
-        def run_data_qc(launcher: Any, failures: QcFailures) -> Path | None:
+        def run_data_qc(launcher: Any) -> Path | None:
             self.log.append("vr qc")
-            with failures.catch("VrForaging"):
-                if self.qc_report is None:
-                    raise RuntimeError("bad dataset")
             return self.qc_report
 
         monkeypatch.setattr(vr, "run_data_qc", run_data_qc)
         monkeypatch.setattr(vr, "show_qc_report", lambda path: self.log.append(f"shows {path.name}"))
-        monkeypatch.setattr(fip, "run_data_qc", lambda launcher, failures: self.log.append("fip qc"))
+        monkeypatch.setattr(fip, "run_data_qc", lambda launcher: self.log.append("fip qc"))
         monkeypatch.setattr(vr, "run_data_transfer", lambda *args, **kwargs: self.transfers.append(kwargs))
 
     def _crashes(self, app: str) -> bool:
@@ -239,18 +235,12 @@ def test_qc_always_runs_and_its_report_is_only_shown_when_asked_for(harness: Har
     assert harness.log[-1] == "shows qc_report.html"
 
 
-def test_a_qc_that_cannot_run_is_acknowledged_and_the_session_continues(harness: Harness):
+def test_a_failed_qc_does_not_offer_its_report(harness: Harness):
     harness.qc_report = None
-    run, client = harness.run(vr.vr_foraging_fip, {**NO_UPLOAD, "qc_failed": None})
-
+    run, client = harness.run(vr.vr_foraging_fip)
     assert run.status is RunStatus.COMPLETED
-    prompts = [e.spec for e in run.events.since(0) if isinstance(e, PromptOpened)]
-    assert [spec.get("field") for spec in prompts].count("qc_failed") == 1
-    assert (
-        "VrForaging: RuntimeError: bad dataset" in next(s for s in prompts if s.get("field") == "qc_failed")["message"]
-    )
-    assert "fip qc" in harness.log  # the other QC still ran
-    assert QC not in client.asked and client.asked[-1] == TRANSFER
+    assert client.asked == [CONFIRM, TRANSFER]
+    assert "fip qc" in harness.log
 
 
 def test_transfer_uses_smartsheet_and_the_minimum_session_duration(harness: Harness):

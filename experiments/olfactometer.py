@@ -1,6 +1,7 @@
 """Olfactometer calibration, and its recovery after a launcher crash."""
 
 import datetime
+import logging
 from pathlib import Path
 
 from aind_behavior_device_olfactometer.data_mappers import map_dataset
@@ -15,13 +16,16 @@ from clabe import checks, steps, ui
 from clabe.aind.watchdog import UploadGroup, WatchdogDataTransferService, WatchdogSettings
 from clabe.apps import AindBehaviorServicesBonsaiApp, CommandResult
 from clabe.launcher import Launcher
+from clabe.logging import otel
 from clabe.session import SessionBuilder
 from clabe.stores import Kind
 from clabe.workflow import Abort, Workflow
 from contraqctor.qc.results import RESULTS_FOLDER, render_report
 from pydantic import create_model
 
-from .common import EXIT_PROMPT_TIMEOUT_S, QcFailures, ask_session_end_time, copy_logs, ficus_store
+from .common import EXIT_PROMPT_TIMEOUT_S, ask_session_end_time, copy_logs, ficus_store
+
+logger = logging.getLogger(__name__)
 
 #: AIND marks calibration data assets with this subject id.
 #: https://docs.allenneuraldynamics.org/en/latest/acquire_upload/calibration.html
@@ -120,15 +124,17 @@ def mappers(launcher: Launcher, session_end_time: datetime.datetime) -> None:
 def qc(launcher: Launcher) -> None:
     """Saves the QC results of the calibration, and an HTML report of them, with the session's logs."""
     logs = launcher.session_directory / "behavior" / "Logs"
-    failures = QcFailures()
-    with failures.catch("Olfactometer calibration"):
+    try:
         from aind_behavior_device_olfactometer.data_qc import DataQcCli
 
         ui.notify("Running data QC...", ui.MessageLevel.INFO)
         DataQcCli(data_path=launcher.session_directory, output_path=logs / RESULTS_FOLDER).cli_cmd()
         ui.notify(f"QC results saved to {logs / RESULTS_FOLDER}", ui.MessageLevel.SUCCESS)
         render_report(logs / RESULTS_FOLDER, logs / "qc_report.html", title="Olfactometer calibration QC report")
-    failures.acknowledge()
+    except Exception as e:  # noqa: BLE001 -- QC failures should be reported without aborting the session
+        logger.error("Failed to run data QC: %s", e)
+        otel.record_exception(e)
+        ui.acknowledge(f"The calibration has no QC: {e}", title="Data QC failed")
 
 
 calibrate_olfactometer.step(copy_logs)

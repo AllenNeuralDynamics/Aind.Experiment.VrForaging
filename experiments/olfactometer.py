@@ -121,20 +121,37 @@ def mappers(launcher: Launcher, session_end_time: datetime.datetime) -> None:
 
 
 @calibrate_olfactometer.step(title="Data QC")
-def qc(launcher: Launcher) -> None:
-    """Saves the QC results of the calibration, and an HTML report of them, with the session's logs."""
+def qc(launcher: Launcher) -> Path | None:
+    """Saves the QC results of the calibration, and an HTML report of them, with the session's logs.
+
+    Returns the report, or None if the QC failed.
+    """
     logs = launcher.session_directory / "behavior" / "Logs"
+    report_path = logs / "qc_report.html"
     try:
         from aind_behavior_device_olfactometer.data_qc import DataQcCli
 
         ui.notify("Running data QC...", ui.MessageLevel.INFO)
         DataQcCli(data_path=launcher.session_directory, output_path=logs / RESULTS_FOLDER).cli_cmd()
         ui.notify(f"QC results saved to {logs / RESULTS_FOLDER}", ui.MessageLevel.SUCCESS)
-        render_report(logs / RESULTS_FOLDER, logs / "qc_report.html", title="Olfactometer calibration QC report")
+        render_report(logs / RESULTS_FOLDER, report_path, title="Olfactometer calibration QC report")
     except Exception as e:  # noqa: BLE001 -- QC failures should be reported without aborting the session
         logger.error("Failed to run data QC: %s", e)
         otel.record_exception(e)
         ui.acknowledge(f"The calibration has no QC: {e}", title="Data QC failed")
+        return None
+    return report_path
+
+
+@calibrate_olfactometer.step(
+    title="QC report",
+    when=lambda qc: qc is not None,
+    optional="Would you like to see the qc report?",
+    optional_default=False,
+)
+def qc_report(qc: Path | None) -> None:
+    assert qc is not None
+    ui.html(qc, title="Olfactometer calibration QC report", button_label="Done")
 
 
 calibrate_olfactometer.step(copy_logs)
@@ -189,5 +206,6 @@ recover_olfactometer_calibration.step(steps.register())
 recover_olfactometer_calibration.step(ask_session_end_time, name="session_end_time")
 recover_olfactometer_calibration.step(mappers)
 recover_olfactometer_calibration.step(qc)
+recover_olfactometer_calibration.step(calibrate_olfactometer.get("qc_report"))
 recover_olfactometer_calibration.step(copy_logs)
 recover_olfactometer_calibration.step(transfer, optional="Would you like to transfer data?")

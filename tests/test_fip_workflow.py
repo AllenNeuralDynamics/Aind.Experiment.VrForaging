@@ -10,6 +10,7 @@ from clabe.apps import CommandError
 from clabe.workflow import RunStatus
 
 from experiments import fip
+from experiments.common import QcFailures
 
 from ._workflow_runner import FakeLauncher, execute, started_steps
 
@@ -35,7 +36,7 @@ def test_fip_session_acquires_then_maps_qcs_and_copies_logs(monkeypatch, launche
     session = Session(subject="test-mouse")
     monkeypatch.setattr(fip, "fip_app", lambda launcher, rig, session: FakeApp(log, "fip"))
     monkeypatch.setattr(fip, "run_mapper", lambda launcher: log.append("mapper"))
-    monkeypatch.setattr(fip, "run_data_qc", lambda launcher: log.append("qc"))
+    monkeypatch.setattr(fip, "run_data_qc", lambda launcher, failures: log.append("qc"))
     monkeypatch.setattr(fip, "run_data_transfer", lambda launcher, session: log.append(f"transfer {session.subject}"))
     workflow = (
         fip.fip.variant("test-fip")
@@ -127,7 +128,7 @@ def test_qc_saves_one_results_folder_per_epoch_in_order(monkeypatch, launcher: F
         (fib / epoch).mkdir(parents=True)
     calls = record_qc(monkeypatch)
 
-    fip.run_data_qc(launcher)
+    fip.run_data_qc(launcher, QcFailures())
 
     results = fib / "contraqctor_qc"
     assert calls == [(fib / "fip_1", results / "fip_1"), (fib / "fip_2", results / "fip_2")]
@@ -138,6 +139,9 @@ def test_a_qc_failure_is_reported_and_the_other_epochs_still_run(monkeypatch, la
         (launcher.session_directory / "fib" / epoch).mkdir(parents=True)
     calls = record_qc(monkeypatch, fail_on="fip_1")
 
-    fip.run_data_qc(launcher)  # must not raise: QC never aborts a session
+    failures = QcFailures()
 
+    fip.run_data_qc(launcher, failures)  # must not raise: QC never aborts a session
+
+    assert failures.messages == ["FIP (fip_1): RuntimeError: bad epoch"]
     assert [data_path.name for data_path, _ in calls] == ["fip_2"]

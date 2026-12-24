@@ -3,6 +3,8 @@
 import datetime
 import json
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +40,35 @@ EXIT_PROMPT_TIMEOUT_S = 60
 def copy_logs(launcher: Launcher) -> None:
     """Copies the launcher's logs to the session directory."""
     launcher.copy_logs()
+
+
+class QcFailures:
+    """The QC of a session that could not run. It never stops the session, but the operator has to acknowledge it."""
+
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+
+    @contextmanager
+    def catch(self, name: str) -> Iterator[None]:
+        """Records an error raised while running the QC called ``name``, instead of raising it."""
+        try:
+            yield
+        except Exception as e:  # noqa: BLE001 -- a QC that cannot run must not abort the session
+            logger.error("Failed to run the %s QC: %s", name, e)
+            otel.record_exception(e)
+            self.messages.append(f"{name}: {type(e).__name__}: {e}")
+
+    def acknowledge(self) -> None:
+        """Waits for the operator to acknowledge the failures, all at once, if there are any."""
+        if self.messages:
+            ui.acknowledge(
+                "The data QC could not run, so this session has no QC results for:\n\n"
+                + "\n".join(f"- {message}" for message in self.messages)
+                + "\n\nThe session continues and can still be transferred. Please report this problem.",
+                title="Data QC failed",
+                button_label="I understand",
+                field="qc_failed",
+            )
 
 
 def _iso_datetime_error(value: str) -> str | None:

@@ -14,7 +14,7 @@ from clabe.stores import Kind
 from clabe.workflow import Workflow
 from contraqctor.qc.results import RESULTS_FOLDER
 
-from .common import EXIT_PROMPT_TIMEOUT_S, copy_logs, ficus_store, run_data_transfer
+from .common import EXIT_PROMPT_TIMEOUT_S, QcFailures, copy_logs, ficus_store, run_data_transfer
 
 logger = logging.getLogger(__name__)
 
@@ -55,24 +55,20 @@ def run_mapper(launcher: Launcher) -> None:
     ).cli_cmd()
 
 
-def run_data_qc(launcher: Launcher) -> None:
-    """Saves the QC results of each FIP recording of the session, if any. Failures are reported, not raised."""
+def run_data_qc(launcher: Launcher, failures: QcFailures) -> None:
+    """Saves the QC results of each FIP recording of the session, if any. Those that cannot run go in ``failures``."""
     fib_dir = launcher.session_directory / "fib"
     if not fib_dir.exists():
         return
     for epoch in sorted(fib_dir.glob("fip_*")):
         # One results folder per epoch: writing results replaces what the folder held.
         results_path = fib_dir / RESULTS_FOLDER / epoch.name
-        try:
+        with failures.catch(f"FIP ({epoch.name})"):
             from aind_physiology_fip.data_qc import DataQcCli
 
             ui.notify(f"Running FIP data QC on {epoch.name}...", ui.MessageLevel.INFO)
             DataQcCli(data_path=epoch, output_path=results_path).cli_cmd()
             ui.notify(f"FIP QC results saved to {results_path}", ui.MessageLevel.SUCCESS)
-        except Exception as e:  # noqa: BLE001 -- QC failures should be reported without aborting the session
-            logger.error("Failed to run FIP data QC on %s: %s", epoch.name, e)
-            ui.notify(f"Failed to run FIP data QC on {epoch.name}: {e}", ui.MessageLevel.ERROR)
-            otel.record_exception(e)
 
 
 # FIP acquisition without the VrForaging behavior -------------------------------------------------------------------
@@ -103,7 +99,9 @@ def mapper(launcher: Launcher) -> None:
 
 @fip.step(title="FIP QC")
 def qc(launcher: Launcher) -> None:
-    run_data_qc(launcher)
+    failures = QcFailures()
+    run_data_qc(launcher, failures)
+    failures.acknowledge()
 
 
 fip.step(copy_logs)

@@ -18,9 +18,10 @@ from clabe.launcher import Launcher
 from clabe.session import SessionBuilder
 from clabe.stores import Kind
 from clabe.workflow import Abort, Workflow
+from contraqctor.qc.results import RESULTS_FOLDER, render_report
 from pydantic import create_model
 
-from .common import EXIT_PROMPT_TIMEOUT_S, ask_session_end_time, copy_logs, ficus_store
+from .common import EXIT_PROMPT_TIMEOUT_S, QcFailures, ask_session_end_time, copy_logs, ficus_store
 
 #: AIND marks calibration data assets with this subject id.
 #: https://docs.allenneuraldynamics.org/en/latest/acquire_upload/calibration.html
@@ -115,6 +116,21 @@ def mappers(launcher: Launcher, session_end_time: datetime.datetime) -> None:
     ).write_standard_files(launcher.session_directory)
 
 
+@calibrate_olfactometer.step(title="Data QC")
+def qc(launcher: Launcher) -> None:
+    """Saves the QC results of the calibration, and an HTML report of them, with the session's logs."""
+    logs = launcher.session_directory / "behavior" / "Logs"
+    failures = QcFailures()
+    with failures.catch("Olfactometer calibration"):
+        from aind_behavior_device_olfactometer.data_qc import DataQcCli
+
+        ui.notify("Running data QC...", ui.MessageLevel.INFO)
+        DataQcCli(data_path=launcher.session_directory, output_path=logs / RESULTS_FOLDER).cli_cmd()
+        ui.notify(f"QC results saved to {logs / RESULTS_FOLDER}", ui.MessageLevel.SUCCESS)
+        render_report(logs / RESULTS_FOLDER, logs / "qc_report.html", title="Olfactometer calibration QC report")
+    failures.acknowledge()
+
+
 calibrate_olfactometer.step(copy_logs)
 
 
@@ -166,5 +182,6 @@ def recorded_rig(session_directory: Path) -> OlfactometerCalibrationRig:
 recover_olfactometer_calibration.step(steps.register())
 recover_olfactometer_calibration.step(ask_session_end_time, name="session_end_time")
 recover_olfactometer_calibration.step(mappers)
+recover_olfactometer_calibration.step(qc)
 recover_olfactometer_calibration.step(copy_logs)
 recover_olfactometer_calibration.step(transfer, optional="Would you like to transfer data?")

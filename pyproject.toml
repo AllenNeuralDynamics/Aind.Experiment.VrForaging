@@ -14,7 +14,7 @@ dependencies = [
     "aind-behavior-device-olfactometer[data-mappers]",
     "aind-physiology-fip[data,protocol]",
     "aind-physiology-fip-data-mappers",
-    "aind-clabe[aind-services, otel, frontend]>=0.18.4",
+    "aind-clabe[aind-services, otel, frontend]>=0.18.5",
     "aind-data-access-api>=1.10.0",
     "requests>=2.34.2",
     "confierge",

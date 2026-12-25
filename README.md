@@ -55,7 +55,7 @@ amount of glue code:
 - **`clabe`** (`aind-clabe`, installed as a dependency) is the framework that provides the
   `Workflow` runner, stores (rig/task/trainer-state selection), data-transfer services, curriculum
   runner, Smartsheet schedule lookups for scientific contacts and transfer metadata, and the generic CLI used to
-  run `main.py`. The workflows need clabe 0.18.2 or later.
+  run `main.py`. The workflows need clabe 0.18.5 or later.
 - **`experiments/_compat.py`** — aliases the clabe module the pinned submodules still import by its old name
   (`clabe.data_mapper.aind_data_schema`). Remove it once the submodules are updated.
 - **`pyproject.toml`** / **`uv.lock`** define the single Python environment (managed by
@@ -89,8 +89,9 @@ Once the Bonsai workflows are up (`vr-foraging`, `vr-foraging-fip` and `fip`), t
 their protocol servers to answer (if one does not, it warns and leaves the Start buttons to you), then asks once
 whether to start them. Declined, nothing is sent: press each
 workflow's Start button as before. Accepted, it starts FIP, waits 5 s after FIP is running, then starts VrForaging.
-If a Start fails, the acquisition fails and clabe offers Retry or Abort. If the acquisition fails or is cancelled, the
-workflows that were sent Start are sent Stop before the apps close. Every message exchanged with each workflow is
+If a Start fails, the acquisition fails and clabe offers Retry or Abort. If the acquisition fails or is cancelled, each
+running workflow is sent Stop and gets 15 s to save and close before its app is killed. The reply to Stop only means
+that the workflow is stopping: its data is saved once its app has exited. Every message exchanged with each workflow is
 recorded in `behavior/Logs/sprig/<protocol>/` of the session folder, which is uploaded with the session.
 
 ## Testing changes

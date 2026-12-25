@@ -5,16 +5,16 @@ description = "A thin wrapper that runs Aind.Behavior.VrForaging + Physiology ex
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "aind-behavior-vr-foraging[data]",
+    "aind-behavior-vr-foraging[data,protocol]",
     "aind-behavior-vr-foraging-data-mappers",
     "aind-behavior-vr-foraging-curricula",
     # Imported directly by experiments/ (TrainerState). 0.0.45 drops the upstream `curriculum` console script,
     # so `curriculum run` can only resolve to aind-behavior-vr-foraging-curricula.
     "aind-behavior-curriculum>=0.0.45",
     "aind-behavior-device-olfactometer[data-mappers]",
-    "aind-physiology-fip[data]",
+    "aind-physiology-fip[data,protocol]",
     "aind-physiology-fip-data-mappers",
-    "aind-clabe[aind-services, otel, frontend]>=0.18.4",
+    "aind-clabe[aind-services, otel, frontend]>=0.18.5",
     "aind-data-access-api>=1.10.0",
     "requests>=2.34.2",
     "confierge",

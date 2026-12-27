@@ -14,7 +14,7 @@ dependencies = [
     "aind-behavior-device-olfactometer[data-mappers]",
     "aind-physiology-fip[data]",
     "aind-physiology-fip-data-mappers",
-    "aind-clabe[aind-services, otel, frontend]>=0.18.4",
+    "aind-clabe[aind-services, otel, frontend]>=0.18.5",
     "aind-data-access-api>=1.10.0",
     "requests>=2.34.2",
     "confierge",
@@ -33,6 +33,10 @@ aind-physiology-fip = { path = "./Aind.Physiology.Fip/src/packages/aind_physiolo
 aind-physiology-fip-data-mappers = { path = "./Aind.Physiology.Fip/src/packages/aind_physiology_fip_data_mappers", editable = true }
 # Required by aind-clabe[aind-services] but not published to PyPI; sources only apply to direct dependencies
 confierge = { git = "https://github.com/AllenNeuralDynamics/ficus.git", subdirectory = "packages/confierge", tag = "v0.3.0" }
+
+[tool.clabe]
+# The clabe.yml this experiment always uses (see examples/clabe.yml for a starting point).
+clabe_yml = "local/clabe.yml"
 
 [tool.ruff]
 line-length = 120
